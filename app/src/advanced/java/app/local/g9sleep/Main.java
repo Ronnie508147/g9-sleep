@@ -8,7 +8,14 @@ import android.widget.*;
 import rikka.shizuku.Shizuku;
 
 public final class Main extends LightActivity {
-  TextView title, state, history, tip;
+  TextView title, history, tip;
+  String details = "";
+
+  @Override
+  boolean advanced() {
+    return true;
+  }
+
   boolean online, enabled, waiting;
   int lastSignal = -1;
 
@@ -35,11 +42,16 @@ public final class Main extends LightActivity {
   @Override
   void addAdvanced(LinearLayout root) {
     LinearLayout p = panel();
-    txt(p, "进阶功能   /   USB 自动休眠", 14, mint, true, 0);
-    title = txt(p, "正在连接本机服务", 21, white, true, 6);
-    state = txt(p, "", 15, muted, false, 6);
-    txt(p, "熄屏后等待", 14, muted, true, 15);
+    LinearLayout head = heading(p, R.drawable.ic_crescent, "自动休眠");
+    title = txt(head, "连接中", 13, green, true, 0);
+    size(title, -2, -2);
+    title.setPadding(dp(12), dp(6), dp(12), dp(6));
     LinearLayout group = box(p, true);
+    group.setGravity(Gravity.CENTER_VERTICAL);
+    top(group, 16);
+    TextView label = txt(group, "熄屏延迟", 14, muted, false, 0);
+    size(label, -2, -2);
+    label.setPadding(0, 0, dp(12), 0);
     for (int i = 0; i < 3; i++) {
       final int j = i;
       delays[i] =
@@ -47,6 +59,10 @@ public final class Main extends LightActivity {
               group,
               new String[] {"5 秒", "20 秒", "60 秒"}[i],
               v -> send(new String[] {"5", "2", "6"}[j]));
+    }
+    for (Button b : delays) {
+      top(b, 0);
+      b.setTextSize(14);
     }
     LinearLayout actions = box(p, true);
     local =
@@ -57,8 +73,7 @@ public final class Main extends LightActivity {
               tip.setText("");
               panel = new LocalPanel(this);
             });
-    local.setBackground(shape(mint, 13));
-    local.setTextColor(bg);
+    fill(local, mint, bg);
     localStatus = txt(p, "", 14, amber, false, 10);
     control =
         btn(
@@ -68,14 +83,32 @@ public final class Main extends LightActivity {
               if (online) send(enabled ? "0" : "1");
               else startLocal();
             });
-    stop = btn(actions, "结束服务", v -> send("x"));
-    history = txt(p, "", 13, muted, false, 14);
+    control.addOnLayoutChangeListener(
+        (v, a, b, c, d, e, f, g, j) -> {
+          if (c - a != g - e) styleControl();
+        });
+    stop =
+        btn(
+            actions,
+            "结束服务",
+            v ->
+                new android.app.AlertDialog.Builder(this)
+                    .setTitle("结束休眠服务？")
+                    .setMessage("下次需要通过本机无线调试、Shizuku 或电脑重新启动。暂时连接其他 USB 设备时，可以选择「暂停休眠」。")
+                    .setNegativeButton("取消", null)
+                    .setPositiveButton("结束服务", (d, w) -> send("x"))
+                    .show());
+    rule(p);
+    history = txt(p, "", 13, muted, false, 10);
+    history.setVisibility(View.GONE);
     nightSwitch = new Switch(this);
     nightSwitch.setText(R.string.night_label);
     nightSwitch.setTextSize(16);
     nightSwitch.setTextColor(white);
     nightSwitch.setEnabled(false);
-    p.addView(nightSwitch, new LinearLayout.LayoutParams(-1, dp(50)));
+    nightSwitch.setMinimumHeight(dp(48));
+    p.addView(nightSwitch, new LinearLayout.LayoutParams(-1, -2));
+    top(nightSwitch, 3);
     nightInfo = txt(p, "先开启自动休眠", 13, muted, false, 0);
     txt(p, getString(R.string.night_warning), 13, amber, false, 5);
     nightSwitch.setOnCheckedChangeListener(
@@ -100,7 +133,24 @@ public final class Main extends LightActivity {
               .show();
         });
     tip = txt(root, "", 14, amber, false, 4);
-    txt(root, "两口 USB 数据会一起暂停，另一口已接设备时跳过。按平板电源键恢复。", 14, muted, false, 6);
+    TextView hint = txt(root, "休眠时两个 USB 口会同时暂停数据，按平板电源键恢复。接其他外设前请先暂停休眠。", 13, muted, false, 15);
+    adorn(hint, R.drawable.ic_info, muted, 16);
+    hint.setGravity(Gravity.CENTER_VERTICAL);
+    if (!"TB323FU".equals(Build.MODEL)) {
+      control.setEnabled(false);
+      local.setEnabled(false);
+      tip.setText(R.string.unsupported);
+    }
+  }
+
+  @Override
+  void options() {
+    LinearLayout root = box(null, false);
+    root.setPadding(dp(24), dp(22), dp(24), dp(24));
+    heading(root, R.drawable.ic_gear, "设置");
+    txt(root, "休眠记录", 15, white, true, 14);
+    txt(root, online ? details : "本机服务未启动", 14, muted, false, 5);
+    rule(root);
     Switch auto = new Switch(this);
     auto.setText(R.string.auto_label);
     auto.setTextSize(16);
@@ -108,6 +158,7 @@ public final class Main extends LightActivity {
     auto.setChecked(Boot.instance.wanted());
     auto.setPadding(0, dp(10), dp(3), dp(5));
     root.addView(auto, new LinearLayout.LayoutParams(-1, dp(52)));
+    auto.setEnabled("TB323FU".equals(Build.MODEL));
     auto.setOnCheckedChangeListener(
         (v, on) -> {
           Boot.instance.toggle(on);
@@ -115,13 +166,16 @@ public final class Main extends LightActivity {
         });
     txt(root, "需已配对且无线调试可用，或 Shizuku 已运行并授权。重启后若无线调试关闭，需手动开启再启动。", 13, muted, false, 0);
 
-    if (!"TB323FU".equals(Build.MODEL)) {
-      auto.setEnabled(false);
-      auto.setChecked(false);
-      control.setEnabled(false);
-      local.setEnabled(false);
-      tip.setText(R.string.unsupported);
-    }
+    rule(root);
+    txt(root, "G9 智能休眠   ·   进阶版   " + version(), 14, muted, false, 16);
+    txt(root, "支持拯救者 Y700 五代联想系统与 G9 2026 手柄", 13, muted, false, 6);
+    Button done = btn(box(root, true), "完成", v -> closeSheet());
+    fill(done, mint, bg);
+    sheet(root);
+  }
+
+  void styleControl() {
+    action(control, online ? (enabled ? R.drawable.ic_pause : R.drawable.ic_play) : 0, bg);
   }
 
   void render(String s) {
@@ -143,10 +197,10 @@ public final class Main extends LightActivity {
                 : on ? (enabled ? parts[7] : "自动休眠已暂停，开关设置已保留") : "仅安卓模式，自动记住开关设置");
     signal(!online);
     tip.setVisibility(tip.getText().length() == 0 ? View.GONE : View.VISIBLE);
-    title.setText(!online ? "本机服务未启动" : enabled ? "自动休眠已开启" : "自动休眠已暂停");
-    title.setTextColor(enabled ? mint : white);
-    state.setText(
-        !online ? "可用本机无线调试、Shizuku 或电脑 ADB 启动。" : enabled ? "熄屏暂停数据，亮屏自动恢复。" : "手柄保持连接，USB 数据可用。");
+    title.setText(!online ? "未启动" : enabled ? "●  运行中" : "已暂停");
+    title.setContentDescription(!online ? "本机服务未启动" : enabled ? "自动休眠已开启" : "自动休眠已暂停");
+    title.setTextColor(enabled ? green : muted);
+    title.setBackground(shape(enabled ? 0xff1c3839 : chip, 24));
     control.setText(!online ? "通过 Shizuku 启动" : enabled ? "暂停休眠" : "开启休眠");
     local.setVisibility(online ? View.GONE : View.VISIBLE);
     boolean ready = "TB323FU".equals(Build.MODEL) && !LocalAdb.busy.get() && !Boot.instance.pending;
@@ -154,24 +208,26 @@ public final class Main extends LightActivity {
     control.setEnabled(online || ready);
     localStatus.setText(LocalAdb.status);
     localStatus.setVisibility(online || LocalAdb.status.isEmpty() ? View.GONE : View.VISIBLE);
-    control.setBackground(shape(online ? mint : chip, 13));
-    control.setTextColor(online ? bg : white);
+    fill(control, online ? mint : chip, online ? bg : white);
+    styleControl();
     stop.setVisibility(online ? View.VISIBLE : View.GONE);
     for (int i = 0; i < 3; i++) {
       boolean sel = online && parts[1].equals(new String[] {"5", "20", "60"}[i]);
       delays[i].setEnabled(online);
       delays[i].setAlpha(online ? 1f : .5f);
-      delays[i].setTextColor(sel ? mint : white);
-      delays[i].setBackground(shape(sel ? 0xff204841 : chip, 13));
+      delays[i].setSelected(sel);
+      fill(delays[i], sel ? 0xff423961 : chip, sel ? 0xffd4c6ff : white);
     }
-    history.setText(
+    details =
         online
             ? "已恢复 "
                 + parts[3]
                 + " 次  ·  "
                 + parts[4]
                 + (parts[3].equals("0") ? "" : "  ·  上次暂停 " + parts[5] + " 秒")
-            : "仅在本机运行，无需 Root");
+            : "";
+    history.setVisibility(online && !parts[3].equals("0") ? View.VISIBLE : View.GONE);
+    history.setText(details);
     if (online && !LocalAdb.busy.get()) LocalAdb.status = "";
     if (online && waiting) {
       tip.setText("");

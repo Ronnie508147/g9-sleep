@@ -1,9 +1,12 @@
 <resources>
 <style name="G9Theme" parent="android:style/Theme.Material.NoActionBar">
 <item name="android:fontFamily">sans</item>
-<item name="android:colorAccent">#86efcf</item>
-<item name="android:windowBackground">#0c121b</item>
+<item name="android:colorAccent">#b7a4ff</item>
+<item name="android:windowBackground">#0D0F19</item>
 <item name="android:windowLightStatusBar">false</item>
 <item name="android:windowLightNavigationBar">false</item>
+<item name="android:dialogTheme">@style/G9Popup</item>
+<item name="android:alertDialogTheme">@style/G9Popup</item>
 </style>
+<style name="G9Popup" parent="android:style/Theme.Material.Dialog.Alert"><item name="android:colorAccent">#B7A4FF</item><item name="android:windowBackground">@drawable/dialog_bg</item></style>
 </resources>

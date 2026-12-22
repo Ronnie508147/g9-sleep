@@ -1,9 +1,8 @@
 <resources>
-    <string name="read_first">Home 亮度     先读取原值</string>
+    <string name="guide_progress">使用指南  ·  %1$d / %2$d</string>
     <string name="usb_denied">未获得手柄访问权限</string>
     <string name="android_mode">请先将 G9 连接到安卓模式</string>
     <string name="allow_usb">请在系统弹窗中允许访问 G9</string>
     <string name="reading">正在读取手柄…</string>
-    <string name="mode_hint">切回安卓模式后可调节亮度</string>
     <string name="failed">操作未完成 · %1$s</string>
 </resources>
