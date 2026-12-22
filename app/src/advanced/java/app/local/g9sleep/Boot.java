@@ -9,14 +9,15 @@ import android.util.Log;
 import rikka.shizuku.Shizuku;
 
 /**
- * Starts once on a new boot, only after the owner grants Shizuku access. Does not request
- * permissions or open an activity in the background.
+ * Starts once on a new boot, after explicit opt-in and local pairing or Shizuku authorization. Does
+ * not request permissions or open an activity in the background.
  */
 public final class Boot extends Application {
   static final String TAG = "G9Boot";
   final Handler handler = new Handler(Looper.getMainLooper());
   static Boot instance;
-  private boolean pending;
+  boolean pending;
+  boolean attemptedLocal;
   private int tries;
   int boot;
   SharedPreferences prefs;
@@ -24,7 +25,7 @@ public final class Boot extends Application {
       new Shizuku.UserServiceArgs(
               new ComponentName("app.local.g9sleep", "app.local.g9sleep.Starter"))
           .daemon(false)
-          .version(6)
+          .version(7)
           .processNameSuffix("launch");
 
   @Override
@@ -55,7 +56,10 @@ public final class Boot extends Application {
 
   void toggle(boolean enable) {
     prefs.edit().putBoolean("auto", enable).apply();
-    if (enable) schedule(0);
+    if (enable) {
+      attemptedLocal = false;
+      schedule(0);
+    }
   }
 
   void confirmed() {
@@ -78,6 +82,12 @@ public final class Boot extends Application {
           return;
         }
         try {
+          if (LocalAdb.busy.get()) return;
+          if (!attemptedLocal && LocalAdb.paired(this)) {
+            attemptedLocal = true;
+            LocalAdb.start(this, null, 0, 0, () -> schedule(300));
+            return;
+          }
           if (!Shizuku.pingBinder()) return;
           if (Shizuku.checkSelfPermission() != PackageManager.PERMISSION_GRANTED) {
             Log.i(TAG, "Waiting for owner to approve Shizuku");
@@ -110,7 +120,7 @@ public final class Boot extends Application {
   }
 
   void launch() {
-    if (pending) return;
+    if (pending || LocalAdb.busy.get()) return;
     tries++;
     pending = true;
     Log.i(TAG, "Requesting local service for boot " + boot + " attempt " + tries);

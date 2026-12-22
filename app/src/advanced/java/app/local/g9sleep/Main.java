@@ -27,7 +27,9 @@ public final class Main extends LightActivity {
   Switch nightSwitch;
   TextView nightInfo;
   boolean syncing;
-  Button control, stop;
+  Button control, stop, local;
+  LocalPanel panel;
+  TextView localStatus;
   Button[] delays = new Button[3];
 
   @Override
@@ -47,6 +49,17 @@ public final class Main extends LightActivity {
               v -> send(new String[] {"5", "2", "6"}[j]));
     }
     LinearLayout actions = box(p, true);
+    local =
+        btn(
+            actions,
+            "本机启动",
+            v -> {
+              tip.setText("");
+              panel = new LocalPanel(this);
+            });
+    local.setBackground(shape(mint, 13));
+    local.setTextColor(bg);
+    localStatus = txt(p, "", 14, amber, false, 10);
     control =
         btn(
             actions,
@@ -98,14 +111,15 @@ public final class Main extends LightActivity {
     auto.setOnCheckedChangeListener(
         (v, on) -> {
           Boot.instance.toggle(on);
-          if (on) authorize(false);
+          if (on && !LocalAdb.paired(this)) authorize(false);
         });
-    txt(root, "需提前授权 Shizuku。开机时若 Wi-Fi 连接较晚，可能需要手动启动 Shizuku。", 13, muted, false, 0);
+    txt(root, "需已配对且无线调试可用，或 Shizuku 已运行并授权。重启后若无线调试关闭，需手动开启再启动。", 13, muted, false, 0);
 
     if (!"TB323FU".equals(Build.MODEL)) {
       auto.setEnabled(false);
       auto.setChecked(false);
       control.setEnabled(false);
+      local.setEnabled(false);
       tip.setText(R.string.unsupported);
     }
   }
@@ -132,10 +146,16 @@ public final class Main extends LightActivity {
     title.setText(!online ? "本机服务未启动" : enabled ? "自动休眠已开启" : "自动休眠已暂停");
     title.setTextColor(enabled ? mint : white);
     state.setText(
-        !online ? "可选功能，需 Shizuku 或电脑 ADB 启动。" : enabled ? "熄屏暂停数据，亮屏自动恢复。" : "手柄保持连接，USB 数据可用。");
+        !online ? "可用本机无线调试、Shizuku 或电脑 ADB 启动。" : enabled ? "熄屏暂停数据，亮屏自动恢复。" : "手柄保持连接，USB 数据可用。");
     control.setText(!online ? "通过 Shizuku 启动" : enabled ? "暂停休眠" : "开启休眠");
-    control.setBackground(shape(mint, 13));
-    control.setTextColor(bg);
+    local.setVisibility(online ? View.GONE : View.VISIBLE);
+    boolean ready = "TB323FU".equals(Build.MODEL) && !LocalAdb.busy.get() && !Boot.instance.pending;
+    local.setEnabled(ready);
+    control.setEnabled(online || ready);
+    localStatus.setText(LocalAdb.status);
+    localStatus.setVisibility(online || LocalAdb.status.isEmpty() ? View.GONE : View.VISIBLE);
+    control.setBackground(shape(online ? mint : chip, 13));
+    control.setTextColor(online ? bg : white);
     stop.setVisibility(online ? View.VISIBLE : View.GONE);
     for (int i = 0; i < 3; i++) {
       boolean sel = online && parts[1].equals(new String[] {"5", "20", "60"}[i]);
@@ -152,6 +172,7 @@ public final class Main extends LightActivity {
                 + parts[4]
                 + (parts[3].equals("0") ? "" : "  ·  上次暂停 " + parts[5] + " 秒")
             : "仅在本机运行，无需 Root");
+    if (online && !LocalAdb.busy.get()) LocalAdb.status = "";
     if (online && waiting) {
       tip.setText("");
       waiting = false;
@@ -183,6 +204,14 @@ public final class Main extends LightActivity {
           else tip.setText(R.string.granted);
         } else tip.setText(R.string.denied);
       };
+
+  @Override
+  public void onRequestPermissionsResult(int id, String[] names, int[] grants) {
+    super.onRequestPermissionsResult(id, names, grants);
+    if (id != LocalPanel.NOTIFY || panel == null) return;
+    if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) panel.permitted();
+    else Toast.makeText(this, "可用分屏配对，无需通知权限", Toast.LENGTH_LONG).show();
+  }
 
   void startLocal() {
     authorize(true);

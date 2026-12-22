@@ -3,7 +3,7 @@ package app.local.g9sleep;
 import android.os.*;
 import java.io.*;
 
-/** Only used when the owner chooses to start through Shizuku. No remote commands. */
+/** Shell entry points for Shizuku and ADB. No command parameters. */
 public final class Starter extends Binder {
   public Starter() {
     if (android.os.Process.myUid() != 2000) return;

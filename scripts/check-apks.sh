@@ -15,17 +15,20 @@ for edition in basic advanced; do
     unzip -p "$file" 'classes*.dex' >"$tmp/code"
     grep -Fq 'android.hardware.usb.host' "$tmp/manifest"
     grep -aFq 'Lapp/local/g9sleep/Lamp;' "$tmp/code"
-    if grep -qE 'android.permission.INTERNET|android.permission.WRITE_SECURE_SETTINGS' "$tmp/manifest"; then
+    if grep -qE 'android.permission.WRITE_SECURE_SETTINGS' "$tmp/manifest"; then
       echo "Unexpected permission in $file" >&2; exit 1
     fi
     if [[ "$edition" == basic ]]; then
       grep -Fq "package: name='app.local.g9sleep.basic'" "$tmp/info"
       if grep -qE 'uses-permission|E: (receiver|provider|service)' "$tmp/manifest" ||
-         grep -aEq 'Lrikka/shizuku/|Lapp/local/g9sleep/(Boot|Engine|G9Port|Starter|Bridge);' "$tmp/code"; then
+         grep -aEq 'Lio/github/muntashirakon/adb/|Lrikka/shizuku/|Lapp/local/g9sleep/(Boot|Engine|G9Port|Starter|Bridge);' "$tmp/code"; then
         echo "Unexpected advanced components in $file" >&2; exit 1
       fi
     else
       grep -Fq "package: name='app.local.g9sleep'" "$tmp/info"
+      grep -Fq 'android.permission.INTERNET' "$tmp/manifest"
+      grep -Fq 'android.permission.POST_NOTIFICATIONS' "$tmp/manifest"
+      grep -aFq 'Lio/github/muntashirakon/adb/AbsAdbConnectionManager;' "$tmp/code"
       grep -Fq 'moe.shizuku.manager.permission.API_V23' "$tmp/manifest"
       grep -Fq 'android.permission.RECEIVE_BOOT_COMPLETED' "$tmp/manifest"
       grep -aFq 'Lapp/local/g9sleep/Engine;' "$tmp/code"
