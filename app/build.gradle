@@ -1,0 +1,39 @@
+plugins {
+    id 'com.android.application'
+}
+
+android {
+    namespace 'app.local.g9sleep'
+    compileSdk 36
+    buildToolsVersion '36.0.0'
+
+    defaultConfig {
+        applicationId 'app.local.g9sleep'
+        minSdk 33
+        targetSdk 36
+        versionCode 5
+        versionName '1.4.0'
+    }
+    flavorDimensions 'edition'
+    productFlavors {
+        basic {
+            dimension 'edition'
+            applicationIdSuffix '.basic'
+            resValue 'string', 'app_name', 'G9 灯光助手'
+        }
+        advanced {
+            dimension 'edition'
+            resValue 'string', 'app_name', 'G9 智能休眠'
+        }
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    advancedImplementation 'dev.rikka.shizuku:api:13.1.5'
+    advancedImplementation 'dev.rikka.shizuku:provider:13.1.5'
+    testImplementation 'junit:junit:4.13.2'
+}

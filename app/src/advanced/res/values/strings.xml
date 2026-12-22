@@ -1,0 +1,16 @@
+<resources>
+    <string name="unsupported">自动休眠仅支持 TB323FU。仍可使用基础功能。</string>
+    <string name="granted">已授权，将在开机时尝试启动</string>
+    <string name="denied">未获得 Shizuku 授权。</string>
+    <string name="start_shizuku">请先在 Shizuku 中通过无线调试启动服务，再回到本页。</string>
+    <string name="use_wifi">请使用 Shizuku 的无线调试模式。</string>
+    <string name="authorized">Shizuku 已授权</string>
+    <string name="starting">正在启动本机服务…</string>
+    <string name="adb_hint">未连接服务，可使用电脑 ADB 启动。</string>
+    <string name="no_shizuku">Shizuku 不可用，请检查授权或使用电脑 ADB 启动。</string>
+    <string name="auto_label">开机后启动休眠服务</string>
+    <string name="night_label">待机自动关灯 · 实验</string>
+    <string name="night_title">启用待机自动关灯？</string>
+    <string name="night_warning">会反复写入手柄设置，可能影响存储寿命，实际风险未知。</string>
+    <string name="night_consent">仅安卓模式。本机 Shell 服务会在熄屏和重连时临时访问这只 G9。暂停 USB 前关灯，亮屏后尝试恢复原亮度。\n\n每轮最多写入两次，频繁写入可能影响手柄存储寿命，影响尚未量化。亮度回报为 0 或 1 时跳过。异常退出可能需要手动调亮。\n\n仅本次服务有效，可随时关闭。</string>
+</resources>

@@ -1,0 +1,50 @@
+# 构建与发布
+
+## 在本地构建
+
+准备 JDK 17、Android SDK Platform 36、Build Tools 36.0.0。可在 Android Studio 的 SDK Manager 安装。设置 `JAVA_HOME` 和 `ANDROID_HOME`，也可以用未提交的 `local.properties` 指定 `sdk.dir`。首次构建需要访问 Gradle、Google Maven 和 Maven Central。Gradle Wrapper 已固定发行包校验值。
+
+在项目根目录执行以下命令。Windows 请用 `gradlew.bat`，两个辅助脚本需要 Bash。
+
+```sh
+./gradlew testBasicDebugUnitTest testAdvancedDebugUnitTest
+./gradlew lintBasicDebug lintAdvancedDebug assembleDebug assembleRelease
+./scripts/check-apks.sh
+```
+
+最后一步要求设置 `ANDROID_HOME` 或 `ANDROID_SDK_ROOT`，并安装 unzip。它会检查两版 APK 的包名、权限、DEX 和调试签名。CI 只构建、测试和检查，不上传 APK，不使用发布密钥。
+
+| 目标 | 文件及包名 |
+| --- | --- |
+| 基础调试版 | `app/build/outputs/apk/basic/debug/app-basic-debug.apk` · `app.local.g9sleep.basic` |
+| 进阶调试版 | `app/build/outputs/apk/advanced/debug/app-advanced-debug.apk` · `app.local.g9sleep` |
+| 发布版 | `app/build/outputs/apk/<edition>/release/app-<edition>-release-unsigned.apk` |
+
+调试版可以安装测试，发布版须先签名。Android 要求同包名升级时签名一致。自行编译的 APK 通常无法覆盖其他人签名的版本。卸载会清空原备份，不要为了试用直接卸载已有版本。
+
+## 用电脑启动进阶服务
+
+仅适用已安装进阶版的 TB323FU 主用户。使用可信电脑和自己的平板，安装 [Platform Tools](https://developer.android.com/tools/releases/platform-tools)，先在系统中完成授权。优先使用无线 ADB，避免第二个 USB 口影响手柄。
+
+```sh
+adb devices -l
+./scripts/start-adb.sh
+# 有多台设备时，明确指定 adb devices 列出的目标
+./scripts/start-adb.sh DEVICE_SERIAL
+```
+
+脚本只启动已安装应用中的本地服务，不负责配对或安装。可用环境变量 `ADB` 指向 adb 可执行文件。启动后回到应用检查状态，再断开电脑。退出请用「结束服务」。
+
+## 目录
+
+- `app/src/main` 包含共享的前台界面、USB 设备识别和 Home 读写。
+- `app/src/basic` 只提供轻量入口，构建时不引入 Shizuku。
+- `app/src/advanced` 包含开机接收、Shizuku、Shell 进程、受权限保护的 Binder 桥、USB 暂停与恢复和可选调灯。
+- `app/src/test` 与 `app/src/testAdvanced` 分别测试共享逻辑和进阶功能。硬件验证步骤见[测试记录](TESTING.md)。
+
+## 发布清单
+
+1. 修改 `app/build.gradle` 的版本号并递增 versionCode，更新变更记录。用干净检出运行以上检查。
+2. 在 Android Studio 的 Generate Signed Bundle / APK 中选 APK，选对应 release 变体，用仓库外的密钥签名。也可用 SDK 的 apksigner 对上述未签名文件签名。勿在源文件、命令行参数或 CI 日志里存放密码。备份自己的密钥，后续保持签名一致。
+3. 用 `apksigner verify --verbose --print-certs 文件名.apk` 校验两份 APK，使用 `shasum -a 256 *.apk > SHA256SUMS.txt` 生成摘要。先安装到测试设备验证，再附到 GitHub Release。
+4. 只发布本仓库内容。不要附带开发电脑上的 SDK、签名密钥、ADB 文件、厂商应用或个人日志。在发行说明里列出已测硬件，说明双口影响和自动关灯的写入风险。

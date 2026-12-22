@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Inspect the packaged manifest and DEX, not only the Gradle configuration.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+tools="${ANDROID_HOME:-${ANDROID_SDK_ROOT:?Set ANDROID_HOME}}/build-tools/36.0.0"
+tmp=$(mktemp -d)
+trap 'rm -r "$tmp"' EXIT
+for edition in basic advanced; do
+  for build in debug release; do
+    file="app/build/outputs/apk/$edition/$build/app-$edition-$build"
+    if [[ "$build" == release ]]; then file="$file-unsigned"; fi
+    file="$file.apk"
+    "$tools/aapt" dump xmltree "$file" AndroidManifest.xml >"$tmp/manifest"
+    "$tools/aapt" dump badging "$file" >"$tmp/info"
+    unzip -p "$file" 'classes*.dex' >"$tmp/code"
+    grep -Fq 'android.hardware.usb.host' "$tmp/manifest"
+    grep -aFq 'Lapp/local/g9sleep/Lamp;' "$tmp/code"
+    if grep -qE 'android.permission.INTERNET|android.permission.WRITE_SECURE_SETTINGS' "$tmp/manifest"; then
+      echo "Unexpected permission in $file" >&2; exit 1
+    fi
+    if [[ "$edition" == basic ]]; then
+      grep -Fq "package: name='app.local.g9sleep.basic'" "$tmp/info"
+      if grep -qE 'uses-permission|E: (receiver|provider|service)' "$tmp/manifest" ||
+         grep -aEq 'Lrikka/shizuku/|Lapp/local/g9sleep/(Boot|Engine|G9Port|Starter|Bridge);' "$tmp/code"; then
+        echo "Unexpected advanced components in $file" >&2; exit 1
+      fi
+    else
+      grep -Fq "package: name='app.local.g9sleep'" "$tmp/info"
+      grep -Fq 'moe.shizuku.manager.permission.API_V23' "$tmp/manifest"
+      grep -Fq 'android.permission.RECEIVE_BOOT_COMPLETED' "$tmp/manifest"
+      grep -aFq 'Lapp/local/g9sleep/Engine;' "$tmp/code"
+    fi
+    if [[ "$build" == debug ]]; then "$tools/apksigner" verify "$file"; fi
+    echo "OK $file"
+  done
+done
