@@ -24,7 +24,7 @@ public final class Boot extends Application {
       new Shizuku.UserServiceArgs(
               new ComponentName("app.local.g9sleep", "app.local.g9sleep.Starter"))
           .daemon(false)
-          .version(5)
+          .version(6)
           .processNameSuffix("launch");
 
   @Override

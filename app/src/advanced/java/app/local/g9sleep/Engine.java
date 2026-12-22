@@ -42,11 +42,20 @@ public final class Engine {
   }
 
   static synchronized String command(int op) {
-    if (op == 'L' && enabled && !stopping && !autoLamp) {
-      autoLamp = true;
-      night.status = "等待下一次熄屏";
+    if ((op == 'L' && enabled && !stopping) || op == 'l') {
+      boolean wanted = op == 'L';
+      try {
+        Bundle b = new Bundle();
+        b.putBoolean(Bridge.AUTO_LAMP, wanted);
+        Bundle result = callApp("saveLamp", b);
+        if (result == null || !result.getBoolean("ok"))
+          throw new IOException("Preference unavailable");
+        applyLamp(wanted);
+      } catch (Exception e) {
+        if (!wanted) autoLamp = false;
+        last = "自动关灯偏好保存失败，请重试";
+      }
     }
-    if (op == 'l') autoLamp = false;
     if (op == '1') enabled = true;
     if (op == '0') enabled = false;
     if (op == '5' || op == '2' || op == '6') delay = op == '5' ? 5 : op == '2' ? 20 : 60;
@@ -72,8 +81,19 @@ public final class Engine {
 
   // shell content-provider client, as in the Android content command. Only our
   // own DUMP-protected provider accepts the control Binder from UID 2000.
-  static Bundle register(Bundle b) throws Exception {
-    return callApp("register", b);
+  private static void applyLamp(boolean wanted) {
+    if (autoLamp == wanted) return;
+    autoLamp = wanted;
+    night.status = wanted ? "等待下一次熄屏" : "未启用";
+  }
+
+  // Both Shizuku and ADB launch the same engine. Restore before the first
+  // sleep cycle, including a cold start with no activity on screen.
+  static synchronized Bundle register(Bundle b) throws Exception {
+    Bundle result = callApp("register", b);
+    if (result != null && result.getBoolean("ok"))
+      applyLamp(result.getBoolean(Bridge.AUTO_LAMP, false));
+    return result;
   }
 
   static Bundle callApp(String method, Bundle b) throws Exception {
@@ -118,13 +138,15 @@ public final class Engine {
 
   static long attempt;
 
-  static void announce() {
+  static boolean announce() {
     try {
       Bundle b = new Bundle();
       b.putBinder("endpoint", endpoint);
-      register(b);
+      Bundle result = register(b);
+      return result != null && result.getBoolean("ok");
     } catch (Exception e) {
       android.util.Log.w("G9Boot", "Could not announce startup", e);
+      return false;
     }
   }
 
@@ -308,7 +330,10 @@ public final class Engine {
         control.setDaemon(true);
         control.start();
         android.util.Log.i("G9Boot", "USB monitor running");
-        announce();
+        for (int i = 0; i < 3 && !stopping; i++) {
+          if (announce()) break;
+          if (i < 2) Thread.sleep(700);
+        }
         try {
           loop(base);
         } finally {

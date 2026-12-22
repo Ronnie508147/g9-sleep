@@ -12,5 +12,5 @@
     <string name="night_label">待机自动关灯 · 实验</string>
     <string name="night_title">启用待机自动关灯？</string>
     <string name="night_warning">会反复写入手柄设置，可能影响存储寿命，实际风险未知。</string>
-    <string name="night_consent">仅安卓模式。本机 Shell 服务会在熄屏和重连时临时访问这只 G9。暂停 USB 前关灯，亮屏后尝试恢复原亮度。\n\n每轮最多写入两次，频繁写入可能影响手柄存储寿命，影响尚未量化。亮度回报为 0 或 1 时跳过。异常退出可能需要手动调亮。\n\n仅本次服务有效，可随时关闭。</string>
+    <string name="night_consent">仅安卓模式。本机 Shell 服务会在熄屏和重连时临时访问这只 G9。暂停 USB 前关灯，亮屏后尝试恢复原亮度。\n\n每轮最多写入两次，频繁写入可能影响手柄存储寿命，影响尚未量化。亮度回报为 0 或 1 时跳过。异常退出可能需要手动调亮。\n\n将记住此开关。下次服务启动时自动恢复，重启平板后也有效。可随时关闭，关闭后也会记住。</string>
 </resources>

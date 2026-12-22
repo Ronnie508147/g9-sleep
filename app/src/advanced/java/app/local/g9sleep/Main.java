@@ -80,7 +80,7 @@ public final class Main extends LightActivity {
               .setMessage(R.string.night_consent)
               .setNegativeButton("取消", null)
               .setPositiveButton(
-                  "本次服务中开启",
+                  "开启并记住",
                   (dialog, which) -> {
                     if (online && enabled) send("L");
                   })
@@ -116,13 +116,17 @@ public final class Main extends LightActivity {
     online = parts.length >= 6;
     enabled = online && parts[0].equals("1");
     boolean supports = online && parts.length >= 8;
-    boolean on = supports && "1".equals(parts[6]);
+    boolean on = supports ? "1".equals(parts[6]) : Bridge.lampEnabled(this);
     syncing = true;
     nightSwitch.setChecked(on);
     nightSwitch.setEnabled(supports && (enabled || on));
     syncing = false;
     nightInfo.setText(
-        on ? parts[7] : !online ? "先开启自动休眠" : !supports ? "请结束旧服务并重新启动" : "仅安卓模式，服务结束后自动关闭");
+        !online
+            ? (on ? "已记住开启设置，等待休眠服务启动" : "先开启自动休眠")
+            : !supports
+                ? "请结束旧服务并重新启动"
+                : on ? (enabled ? parts[7] : "自动休眠已暂停，开关设置已保留") : "仅安卓模式，自动记住开关设置");
     signal(!online);
     tip.setVisibility(tip.getText().length() == 0 ? View.GONE : View.VISIBLE);
     title.setText(!online ? "本机服务未启动" : enabled ? "自动休眠已开启" : "自动休眠已暂停");

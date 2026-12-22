@@ -9,12 +9,33 @@ public final class Bridge extends ContentProvider {
   static final String URI = "content://app.local.g9sleep.control";
   static volatile IBinder endpoint;
 
+  static final String AUTO_LAMP = "autoLamp";
+
+  static boolean lampEnabled(Context context) {
+    return context
+        .getSharedPreferences("startup", Context.MODE_PRIVATE)
+        .getBoolean(AUTO_LAMP, false);
+  }
+
   public boolean onCreate() {
     return true;
   }
 
   public Bundle call(String method, String arg, Bundle data) {
     if (Binder.getCallingUid() != 2000 || data == null) throw new SecurityException();
+    if ("saveLamp".equals(method)) {
+      if (!data.containsKey(AUTO_LAMP)) throw new IllegalArgumentException();
+      // Commit on this Binder worker before acknowledging a switch change.
+      boolean success =
+          getContext()
+              .getSharedPreferences("startup", Context.MODE_PRIVATE)
+              .edit()
+              .putBoolean(AUTO_LAMP, data.getBoolean(AUTO_LAMP))
+              .commit();
+      Bundle out = new Bundle();
+      out.putBoolean("ok", success);
+      return out;
+    }
     if ("home".equals(method)) {
       final long token = Binder.clearCallingIdentity();
       try {
@@ -31,6 +52,7 @@ public final class Bridge extends ContentProvider {
     if (app != null) app.handler.post(() -> app.confirmed());
     Bundle out = new Bundle();
     out.putBoolean("ok", true);
+    out.putBoolean(AUTO_LAMP, lampEnabled(getContext()));
     return out;
   }
 
