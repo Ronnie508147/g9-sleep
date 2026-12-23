@@ -16,7 +16,7 @@ for edition in basic advanced; do
     grep -Fq 'android.hardware.usb.host' "$tmp/manifest"
     grep -aFq 'Lapp/local/g9sleep/Lamp;' "$tmp/code"
     "$tools/aapt" dump permissions "$file" | grep '^uses-permission' >"$tmp/requested" || true
-    if grep -vE "^uses-permission: name='(android[.]permission[.](INTERNET|POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED)|moe[.]shizuku[.]manager[.]permission[.]API_V23)'$" "$tmp/requested"; then
+    if grep -vE "^uses-permission: name='(android[.]permission[.](INTERNET|POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|FOREGROUND_SERVICE|FOREGROUND_SERVICE_SPECIAL_USE)|moe[.]shizuku[.]manager[.]permission[.]API_V23)'$" "$tmp/requested"; then
       echo "Unexpected permission in $file" >&2; exit 1
     fi
     if [[ "$edition" == basic ]]; then
@@ -32,6 +32,9 @@ for edition in basic advanced; do
       grep -aFq 'Lio/github/muntashirakon/adb/AbsAdbConnectionManager;' "$tmp/code"
       grep -Fq 'moe.shizuku.manager.permission.API_V23' "$tmp/manifest"
       grep -Fq 'android.permission.RECEIVE_BOOT_COMPLETED' "$tmp/manifest"
+      grep -Fq 'android.permission.BIND_ACCESSIBILITY_SERVICE' "$tmp/manifest"
+      grep -Fq 'android.permission.FOREGROUND_SERVICE_SPECIAL_USE' "$tmp/manifest"
+      grep -aFq 'Lapp/local/g9sleep/PadNavigation;' "$tmp/code"
       grep -aFq 'Lapp/local/g9sleep/Engine;' "$tmp/code"
     fi
     if [[ "$build" == debug ]]; then "$tools/apksigner" verify "$file"; fi

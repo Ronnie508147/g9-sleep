@@ -92,6 +92,8 @@ public abstract class LightActivity extends Activity {
 
   void options() {}
 
+  void shortcuts(LinearLayout parent) {}
+
   void sheet(LinearLayout layout) {
     ScrollView scroll = new ScrollView(this);
     scroll.addView(layout);

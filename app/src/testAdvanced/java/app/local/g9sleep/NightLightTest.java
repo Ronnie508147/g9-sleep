@@ -38,6 +38,86 @@ public class NightLightTest {
   private final Fake f = new Fake();
 
   @Test
+  public void restartWhileDarkRestoresFullColorOnSameConnection() throws Exception {
+    f.value = 0x726415;
+    f.serial = "6793/null";
+    n.darken(f, 2500);
+    NightLight restarted = new NightLight();
+    assertTrue(restarted.recover(n.snapshot(29), 29, 0, 200000));
+    restarted.restore(f);
+    assertEquals(Arrays.asList(0, 0x726415), f.writes);
+    assertNull(restarted.snapshot(29));
+  }
+
+  @Test
+  public void restartDoesNotReapplyAfterManualOffOrReboot() throws Exception {
+    n.darken(f, 200);
+    String saved = n.snapshot(29);
+    NightLight restarted = new NightLight();
+    assertFalse(restarted.recover(saved, 29, 1, 201));
+    assertFalse(restarted.recover(saved, 30, 0, 201));
+    assertFalse(restarted.recover(saved, 29, 0, 100));
+    assertFalse(restarted.recover(null, 29, 0, 201));
+    restarted.restore(f);
+    assertEquals(Collections.singletonList(0), f.writes);
+  }
+
+  @Test
+  public void rejectMalformedRecovery() {
+    for (String record :
+        new String[] {
+          "",
+          "1|29|60000|21",
+          "1|29|60000|1|0|0|pad",
+          "1|29|60000|99999999999999999999|0|0|pad",
+          "1|29|60000|21|x|0|pad",
+          "1|29|60000|21|0|0|",
+          "1|29|60000|65535|0|0|pad"
+        }) {
+      assertFalse(n.recover(record, 29, 0, 100));
+      assertFalse(n.pending());
+    }
+  }
+
+  @Test
+  public void restartCannotWriteToRepluggedPadWithoutSerial() throws Exception {
+    f.serial = "6793/null";
+    n.darken(f, 5000);
+    NightLight restarted = new NightLight();
+    assertTrue(restarted.recover(n.snapshot(29), 29, 0, 6000));
+    f.serial = "55009/null";
+    restarted.restore(f);
+    assertFalse(restarted.pending());
+    assertEquals(Collections.singletonList(0), f.writes);
+  }
+
+  @Test
+  public void restartAfterLostWakeReplyOnlyVerifies() throws Exception {
+    n.darken(f, 0);
+    f.dropReply = true;
+    assertThrows(IOException.class, () -> n.restore(f));
+    NightLight restarted = new NightLight();
+    assertTrue(restarted.recover(n.snapshot(29), 29, 0, 5000));
+    f.value = 1;
+    assertThrows(IOException.class, () -> restarted.restore(f));
+    f.value = 21;
+    restarted.restore(f);
+    assertFalse(restarted.pending());
+    assertEquals(Arrays.asList(0, 21), f.writes);
+  }
+
+  @Test
+  public void chargerNegotiationDefersInsteadOfDroppingPendingColor() throws Exception {
+    n.darken(f, 0);
+    f.writable = false;
+    assertThrows(IOException.class, () -> n.restore(f));
+    assertTrue(n.pending());
+    f.writable = true;
+    n.restore(f);
+    assertEquals(Arrays.asList(0, 21), f.writes);
+  }
+
+  @Test
   public void preserveFullColorAndRateLimit() throws Exception {
     f.value = 0x641215;
     n.darken(f, 0);

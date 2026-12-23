@@ -5,6 +5,47 @@ import static org.junit.Assert.*;
 import java.io.*;
 
 public class PortTest {
+  @org.junit.Test
+  public void chargerIsAllowedOnlyForLighting() {
+    assertTrue(G9Port.chargingAllowed(true, 2, 0, true));
+    assertTrue(G9Port.chargingAllowed(true, 2, 2, true));
+    assertFalse(G9Port.chargingAllowed(false, 2, 2, true));
+    assertFalse(G9Port.chargingAllowed(true, 2, 1, true));
+    assertFalse(G9Port.chargingAllowed(true, 1, 1, true));
+    assertFalse(G9Port.chargingAllowed(true, 2, 2, false));
+    assertFalse(G9Port.chargingAllowed(true, 0, 0, true));
+  }
+
+  @org.junit.Test
+  public void chargingRequiresPositiveAcAndNegativeUsbReading() throws Exception {
+    assertTrue(
+        G9Port.acOnly(
+            new BufferedReader(new StringReader("  AC powered: true\n  USB powered: false\n"))));
+    for (String s :
+        new String[] {
+          "",
+          "AC powered: true",
+          "AC powered: false\nUSB powered: true",
+          "AC powered: true\nUSB powered: true"
+        }) assertFalse(G9Port.acOnly(new BufferedReader(new StringReader(s))));
+  }
+
+  @org.junit.Test
+  public void portStampIgnoresOtherPortAndUsbAddress() throws Exception {
+    String ports =
+        "host_manager={\ndevice_address=/dev/bus/usb/001/016\nport_manager={\n"
+            + "  id=port0\n  connected_at_millis=4419\n  id=port1\n";
+    assertEquals(
+        6793,
+        G9Port.connectionTime(
+            new BufferedReader(new StringReader(ports + "connected_at_millis=6793\n"))));
+    assertEquals(0, G9Port.connectionTime(new BufferedReader(new StringReader(ports))));
+    assertEquals(
+        0,
+        G9Port.connectionTime(
+            new BufferedReader(new StringReader(ports + "connected_at_millis=???"))));
+  }
+
   static boolean guard(String v, String p, String maker, String product, String extra)
       throws Exception {
     String body =

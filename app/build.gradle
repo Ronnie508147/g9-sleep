@@ -15,8 +15,8 @@ android {
         applicationId 'app.local.g9sleep'
         minSdk 33
         targetSdk 36
-        versionCode 15
-        versionName '1.8.1'
+        versionCode 17
+        versionName '1.9.0-preview.2'
         buildConfigField "boolean", "READ_ONLY", "false"
         buildConfigField "boolean", "DESIGN_PREVIEW", "false"
     }

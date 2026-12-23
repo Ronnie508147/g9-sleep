@@ -8,6 +8,42 @@ import android.widget.*;
 import rikka.shizuku.Shizuku;
 
 public final class Main extends LightActivity {
+  private static java.lang.ref.WeakReference<Main> resumed =
+      new java.lang.ref.WeakReference<>(null);
+  private NavigationPanel navigation;
+  private TextView navigationWarning;
+
+  static boolean testingPad() {
+    Main m = resumed.get();
+    return m != null && m.deck.testing() && m.hasWindowFocus();
+  }
+
+  @Override
+  void shortcuts(LinearLayout parent) {
+    navigation = new NavigationPanel(this, parent);
+  }
+
+  private void navigationStatus() {
+    if (deck.page == Deck.SHORTCUTS && navigation != null) navigation.refresh();
+    else navigation = null;
+    boolean warn =
+        PadNavigation.wanted(this)
+            && (!PadNavigation.connected() || PadNavigation.oldEnabled(this));
+    navigationWarning.setVisibility(warn ? View.VISIBLE : View.GONE);
+  }
+
+  private void openNavigation(Intent intent) {
+    if (NavigationGuard.OPEN.equals(intent.getAction())) {
+      deck.go(Deck.SHORTCUTS);
+    }
+  }
+
+  @Override
+  protected void onNewIntent(Intent intent) {
+    super.onNewIntent(intent);
+    openNavigation(intent);
+  }
+
   TextView title, history, tip;
   String details = "";
 
@@ -133,6 +169,9 @@ public final class Main extends LightActivity {
                   })
               .show();
         });
+    navigationWarning = txt(root, "返回与桌面未生效，点此检查按键服务  ›", 14, amber, true, 8);
+    navigationWarning.setOnClickListener(v -> deck.go(Deck.SHORTCUTS));
+    navigationWarning.setVisibility(View.GONE);
     tip = txt(root, "", 14, amber, false, 4);
     hint = txt(root, "", 13, muted, false, 15);
     adorn(hint, R.drawable.ic_info, muted, 16);
@@ -303,6 +342,7 @@ public final class Main extends LightActivity {
       new Runnable() {
         public void run() {
           if (active) {
+            navigationStatus();
             send("?");
             h.postDelayed(this, 2200);
           }
@@ -319,6 +359,14 @@ public final class Main extends LightActivity {
   @Override
   public void onRequestPermissionsResult(int id, String[] names, int[] grants) {
     super.onRequestPermissionsResult(id, names, grants);
+    if (id == NavigationPanel.NOTIFY) {
+      if (grants.length > 0
+          && grants[0] == PackageManager.PERMISSION_GRANTED
+          && navigation != null
+          && deck.page == Deck.SHORTCUTS) navigation.startGuard();
+      else Toast.makeText(this, "未开启后台保护，快捷键仍可单独使用", Toast.LENGTH_SHORT).show();
+      return;
+    }
     if (id != LocalPanel.NOTIFY || panel == null) return;
     if (grants.length > 0 && grants[0] == PackageManager.PERMISSION_GRANTED) panel.permitted();
     else Toast.makeText(this, "可用分屏配对，无需通知权限", Toast.LENGTH_LONG).show();
@@ -365,18 +413,21 @@ public final class Main extends LightActivity {
   @Override
   public void onCreate(Bundle b) {
     super.onCreate(b);
+    openNavigation(getIntent());
     Shizuku.addRequestPermissionResultListener(grant);
   }
 
   @Override
   public void onResume() {
     super.onResume();
+    resumed = new java.lang.ref.WeakReference<>(this);
     signal(Bridge.endpoint == null || !Bridge.endpoint.isBinderAlive());
     poll.run();
   }
 
   @Override
   public void onPause() {
+    if (resumed.get() == this) resumed.clear();
     h.removeCallbacks(poll);
     signal(false);
     super.onPause();

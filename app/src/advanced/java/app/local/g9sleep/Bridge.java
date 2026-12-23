@@ -46,6 +46,15 @@ public final class Bridge extends ContentProvider {
         Binder.restoreCallingIdentity(token);
       }
     }
+    if ("expireHome".equals(method)) {
+      NightLight.expire(getContext(), data.getLong("next"));
+      return new Bundle();
+    }
+    if ("readHome".equals(method)) {
+      Bundle out = new Bundle();
+      NightLight.load(getContext(), out);
+      return out;
+    }
     if (!"register".equals(method)) throw new SecurityException();
     IBinder b = data.getBinder("endpoint");
     if (b == null) throw new IllegalArgumentException();
@@ -57,6 +66,7 @@ public final class Bridge extends ContentProvider {
     out.putBoolean(AUTO_LAMP, lampEnabled(getContext()));
     out.putBoolean(
         KEEP_USB, getContext().getSharedPreferences("startup", 0).getBoolean(KEEP_USB, false));
+    NightLight.load(getContext(), out);
     return out;
   }
 

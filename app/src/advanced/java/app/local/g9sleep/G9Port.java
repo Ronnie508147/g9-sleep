@@ -74,24 +74,95 @@ public final class G9Port {
   }
 
   static boolean ready() throws Exception {
-    return portsReady() && padConnected() && portsReady();
+    return ready(false);
   }
 
-  static boolean portsReady() throws Exception {
+  static boolean ready(boolean lightingOnly) throws Exception {
+    return portsReady(lightingOnly) && padConnected() && portsReady(lightingOnly);
+  }
+
+  // A sleeping G9 can re-enumerate under a new USB address without being unplugged.
+  // port1's physical connection time survives that event and an app update.
+  static long connectionTime(BufferedReader reader) throws IOException {
+    boolean ports = false, pad = false;
+    String line;
+    while ((line = reader.readLine()) != null) {
+      line = line.trim();
+      if (line.equals("port_manager={")) ports = true;
+      if (!ports) continue;
+      if (line.startsWith("id=")) pad = line.equals("id=port1");
+      if (pad && line.startsWith("connected_at_millis=")) {
+        try {
+          return Long.parseLong(line.substring(line.indexOf('=') + 1));
+        } catch (NumberFormatException invalid) {
+          return 0;
+        }
+      }
+    }
+    return 0;
+  }
+
+  static long connectionTime() throws Exception {
+    Process p = new ProcessBuilder("/system/bin/dumpsys", "usb").redirectErrorStream(true).start();
+    try (BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+      long stamp = connectionTime(in);
+      while (in.readLine() != null) {}
+      if (p.waitFor() != 0 || stamp <= 0) throw new IOException("无法确认手柄连接");
+      return stamp;
+    }
+  }
+
+  static boolean acOnly(BufferedReader reader) throws IOException {
+    boolean ac = false, noUsb = false;
+    String line;
+    while ((line = reader.readLine()) != null) {
+      line = line.trim();
+      if (line.equals("AC powered: true")) ac = true;
+      if (line.equals("USB powered: false")) noUsb = true;
+    }
+    return ac && noUsb;
+  }
+
+  private static boolean acOnly() throws Exception {
+    Process p =
+        new ProcessBuilder("/system/bin/dumpsys", "battery").redirectErrorStream(true).start();
+    try (BufferedReader in = new BufferedReader(new InputStreamReader(p.getInputStream()))) {
+      return acOnly(in) && p.waitFor() == 0;
+    }
+  }
+
+  // Never allow a second cable when toggling USB data. For a light transfer
+  // only, accept a confirmed AC sink with no host role on that port.
+  static boolean chargingAllowed(boolean lightingOnly, int power, int data, boolean ac) {
+    return lightingOnly && power == 2 && (data == 0 || data == 2) && ac;
+  }
+
+  static boolean portsReady(boolean lightingOnly) throws Exception {
     List<?> ports = (List<?>) get(usb, "getPorts");
     if (ports.size() != 2) return false;
+    boolean mainFound = false, otherFound = false;
     for (Object p : ports) {
       Object s = get(p, "getStatus");
       if (s == null) return false;
       if ("port1".equals(get(p, "getId"))) {
+        mainFound = true;
         if (number(s, "getCurrentPowerRole") != 1
             || number(s, "getCurrentDataRole") != 1
             || number(s, "getUsbDataStatus") != 1) return false;
-      } else if (!"port0".equals(get(p, "getId"))
-          || (Boolean) get(s, "isConnected")
-          || number(s, "getUsbDataStatus") != 1) return false;
+      } else {
+        if (!"port0".equals(get(p, "getId"))) return false;
+        otherFound = true;
+        if ((Boolean) get(s, "isConnected")) {
+          if (!lightingOnly
+              || !chargingAllowed(
+                  lightingOnly,
+                  number(s, "getCurrentPowerRole"),
+                  number(s, "getCurrentDataRole"),
+                  acOnly())) return false;
+        } else if (number(s, "getUsbDataStatus") != 1) return false;
+      }
     }
-    return true;
+    return mainFound && otherFound;
   }
 
   static void set(boolean enable) throws Exception {

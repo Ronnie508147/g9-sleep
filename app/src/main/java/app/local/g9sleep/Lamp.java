@@ -171,7 +171,10 @@ final class Lamp {
 
   static void manualChange(Context ctx) {
     android.content.SharedPreferences p = ctx.getSharedPreferences("home", 0);
-    p.edit().putLong("manual", p.getLong("manual", 0) + 1).apply();
+    // A manual Home command (including explicit off) supersedes a pending wake.
+    // This runs on the USB worker under Lamp.class, before sending the command.
+    if (!p.edit().remove("pendingHome").putLong("manual", p.getLong("manual", 0) + 1).commit())
+      throw new IllegalStateException("无法保存手动调灯记录，未写入");
   }
 
   String apply(Context ctx, UsbManager m, UsbDevice d, int op) throws Exception {

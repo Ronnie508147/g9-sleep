@@ -12,15 +12,16 @@ import android.window.OnBackInvokedDispatcher;
 
 /** One navigation surface for the dashboard, editors and live diagnostics. */
 final class Deck {
-  static final int PROFILES = 5;
-  static final String[] NAMES = {"设备概览", "灯光管理", "摇杆与扳机", "按键映射", "手柄测试", "震动与配置"};
+  static final int PROFILES = 5, SHORTCUTS = 6;
+  static final String[] NAMES = {"设备概览", "灯光管理", "摇杆与扳机", "按键映射", "手柄测试", "震动与配置", "返回与桌面"};
   static final int[] ICONS = {
     R.drawable.ic_home,
     R.drawable.ic_sun,
     R.drawable.ic_sticks,
     R.drawable.ic_map,
     R.drawable.ic_gamepad,
-    R.drawable.ic_vibration
+    R.drawable.ic_vibration,
+    R.drawable.ic_navigation
   };
   final LightActivity a;
   final LinearLayout shell, side, main, home, body;
@@ -148,6 +149,8 @@ final class Deck {
       final int k = i;
       nav[i] = entry(n, NAMES[i], ICONS[i], v -> go(k));
     }
+    if (a.advanced())
+      nav[SHORTCUTS] = entry(n, NAMES[SHORTCUTS], ICONS[SHORTCUTS], v -> go(SHORTCUTS));
     if (wide) side.addView(new Space(a), new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout links = a.box(side, !wide);
     if (BuildConfig.DESIGN_PREVIEW) entry(links, "智能休眠", R.drawable.ic_moon, v -> sleepApp());
@@ -174,6 +177,7 @@ final class Deck {
             case "摇杆与扳机" -> "摇杆";
             case "按键映射" -> "映射";
             case "手柄测试" -> "测试";
+            case "返回与桌面" -> "返回";
             case "震动与配置" -> "震动";
             case "使用指南" -> "指南";
             case "休眠与连接" -> "设置";
@@ -269,6 +273,7 @@ final class Deck {
 
   private void style() {
     for (int i = 0; i < nav.length; i++) {
+      if (nav[i] == null) continue;
       boolean on = page == i;
       a.fill(nav[i], on ? 0xff393253 : 0, on ? 0xffd4caff : a.muted);
       nav[i].setSelected(on);
@@ -279,7 +284,7 @@ final class Deck {
     }
     heading.setText(NAMES[page]);
     backup.setVisibility(editing() && !BuildConfig.READ_ONLY ? View.VISIBLE : View.GONE);
-    reload.setVisibility(page == 0 ? View.GONE : View.VISIBLE);
+    reload.setVisibility(page == 0 || page == SHORTCUTS ? View.GONE : View.VISIBLE);
     reload.setText(page == 4 ? "重置" : "刷新");
     a.adorn(reload, R.drawable.ic_refresh, a.white, 16);
     mode.setVisibility(
@@ -314,7 +319,7 @@ final class Deck {
   }
 
   void go(int next) {
-    if (a.busy || a.pending >= 0 || page == next) return;
+    if (a.busy || a.pending >= 0 || page == next || (next == SHORTCUTS && !a.advanced())) return;
     clearVibration();
     if (test != null) {
       test.stop();
@@ -340,6 +345,10 @@ final class Deck {
     if (page == 0) {
       panel = null;
       a.mode();
+      return;
+    }
+    if (page == SHORTCUTS) {
+      a.shortcuts(body);
       return;
     }
     if (page == 4) {

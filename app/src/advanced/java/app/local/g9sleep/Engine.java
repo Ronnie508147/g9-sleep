@@ -99,8 +99,16 @@ public final class Engine {
     if (result != null && result.getBoolean("ok")) {
       applyLamp(result.getBoolean(Bridge.AUTO_LAMP, false));
       keepUsb = result.getBoolean(Bridge.KEEP_USB, false);
+      recoverHome(result);
     }
     return result;
+  }
+
+  private static void recoverHome(Bundle state) {
+    if (state == null || !autoLamp || night.pending() || !state.containsKey("saved")) return;
+    night.receive(state);
+    night.status = "已保留原灯光，等待亮屏和 G9 连接";
+    android.util.Log.i("G9Light", night.status);
   }
 
   static Bundle callApp(String method, Bundle b) throws Exception {
@@ -191,10 +199,13 @@ public final class Engine {
   }
 
   static boolean cableChanged() throws Exception {
-    Object s = get(other, "getStatus"), main = get(port, "getStatus");
-    return s == null
-        || main == null
-        || (Boolean) get(s, "isConnected")
+    Object s = get(other, "getStatus");
+    return s == null || (Boolean) get(s, "isConnected") || padCableChanged();
+  }
+
+  static boolean padCableChanged() throws Exception {
+    Object main = get(port, "getStatus");
+    return main == null
         || !(Boolean) get(main, "isConnected")
         || number(main, "getCurrentDataRole") != 1;
   }
@@ -212,30 +223,45 @@ public final class Engine {
     paused = false;
   }
 
+  private static boolean darken() {
+    try {
+      night.transfer(false);
+      return true;
+    } catch (Exception e) {
+      // The app may have sent the command even if Binder lost its reply.
+      if (!night.pending()) {
+        try {
+          recoverHome(callApp("readHome", new Bundle()));
+        } catch (Exception unavailable) {
+          handed = false;
+        }
+      }
+      if (!night.pending()) night.abandon();
+      return false;
+    }
+  }
+
   static void cycle(File base) throws Exception {
-    if (!ready()) {
+    final boolean lightsOnly = keepUsb;
+    if (!ready(lightsOnly)) {
       last = "有其他外设或未识别 G9，本轮已跳过";
       return;
     }
     if (!enabled || stopping || interactive() || !base.isFile()) return;
     boolean changed = false;
     try {
-      if (keepUsb) {
+      if (lightsOnly) {
         if (!autoLamp) {
           last = "保持 USB 连接，未启用关灯";
           return;
         }
         long start = SystemClock.elapsedRealtime();
-        try {
-          night.transfer(false);
-        } catch (Exception e) {
-          if (!night.pending()) night.abandon();
-          return;
-        }
+        darken();
         if (!night.pending()) return;
         last = "仅关灯 · USB 保持连接";
         while (!interactive() && enabled && !stopping && base.isFile() && autoLamp) {
-          if (cableChanged()) {
+          // Port 0 can change while charging. No USB data is toggled here.
+          if (padCableChanged()) {
             changed = true;
             break;
           }
@@ -246,14 +272,7 @@ public final class Engine {
         last = changed ? "接口变化，已停止恢复" : "USB 保持连接";
         return;
       }
-      if (autoLamp) {
-        try {
-          night.transfer(false);
-        } catch (Exception e) {
-          if (!night.pending()) night.abandon();
-          else return; // uncertain write: recover before any USB pause
-        }
-      }
+      if (autoLamp && !darken() && night.pending()) return;
       if (!enabled || stopping || interactive() || !base.isFile() || !ready()) return;
       if (!marker.createNewFile()) throw new IOException("Recovery required");
       long t = SystemClock.elapsedRealtime();
@@ -285,14 +304,16 @@ public final class Engine {
       if (!night.pending() && !changed) waitForConnection(base, false);
     } finally {
       if (night.pending()) {
-        if (changed || !base.isFile() || marker.exists()) night.abandon();
-        else waitForConnection(base, true);
+        if (!stopping && base.isFile() && !marker.exists()) {
+          if (changed && padCableChanged()) night.expire();
+          else if (interactive() || !enabled || !autoLamp) waitForConnection(base, true);
+        }
       }
     }
   }
 
   // Only retry discovery and verification. Never toggle USB again here.
-  static void waitForConnection(File base, boolean restoreLamp) throws InterruptedException {
+  static void waitForConnection(File base, boolean restoreLamp) throws Exception {
     long started = SystemClock.elapsedRealtime();
     WakeWindow window = new WakeWindow(started, restoreLamp);
     android.hardware.usb.UsbManager mgr =
@@ -301,11 +322,12 @@ public final class Engine {
     if (restoreLamp) night.status = "等待 G9 重连，保留原亮度";
     boolean neverSeen = true;
     while (base.isFile()) {
+      if (restoreLamp && (stopping || (enabled && autoLamp && !interactive()))) return;
       long now = SystemClock.elapsedRealtime();
       if (!window.open(now)) {
         if (!restoreLamp || !enabled || !autoLamp || stopping) break;
         try {
-          if (!window.awaitingHome(now, neverSeen, !cableChanged())) break;
+          if (!window.awaitingHome(now, neverSeen, !padCableChanged())) break;
           last = "等待手柄唤醒，请短按手柄 Home";
           night.status = "已保留原灯光，唤醒后恢复";
           if (!interactive() || mgr.getDeviceList().isEmpty()) {
@@ -325,18 +347,18 @@ public final class Engine {
         java.util.Map<String, android.hardware.usb.UsbDevice> devices = mgr.getDeviceList();
         if (!devices.isEmpty()) neverSeen = false;
         if (devices.isEmpty() && now - started >= 3000) {
-          if (cableChanged()) {
+          if (restoreLamp ? padCableChanged() : cableChanged()) {
             last = "接口变化，已停止恢复";
             break;
           }
           last = "等待手柄唤醒，请短按手柄 Home";
         }
         if (devices.size() > 1
-            || Boolean.TRUE.equals(get(get(other, "getStatus"), "isConnected"))) {
+            || (!restoreLamp && Boolean.TRUE.equals(get(get(other, "getStatus"), "isConnected")))) {
           last = "检测到其他外设，已停止恢复";
           break;
         }
-        if (devices.size() == 1 && portsReady()) {
+        if (devices.size() == 1 && portsReady(restoreLamp)) {
           if (!restoreLamp) {
             if (padConnected()) {
               last = "已重新识别 G9";
@@ -364,7 +386,7 @@ public final class Engine {
       if (stopping && SystemClock.elapsedRealtime() - started >= 3000) break;
       Thread.sleep(window.interval(SystemClock.elapsedRealtime()));
     }
-    if (restoreLamp && night.pending()) night.abandon();
+    if (restoreLamp && night.pending() && !stopping && base.isFile()) night.expire();
     if (last.startsWith("USB 已恢复，等待") || last.startsWith("等待手柄唤醒")) last = "未识别 G9，请按手柄 Home 或重新连接";
   }
 
@@ -372,11 +394,13 @@ public final class Engine {
     boolean done = false;
     long off = -1;
     while (!stopping && base.isFile()) {
+      if (night.pending() && !autoLamp) night.expire();
       if (interactive() || !enabled) {
         off = -1;
         done = false;
         offer();
-      } else if (!done) {
+        if (night.pending() && enabled && autoLamp && interactive()) waitForConnection(base, true);
+      } else if (!done && !night.pending()) {
         if (off < 0) off = SystemClock.elapsedRealtime();
         if (SystemClock.elapsedRealtime() - off >= delay * 1000L) {
           done = true;
