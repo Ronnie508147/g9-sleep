@@ -37,9 +37,9 @@ adb devices -l
 
 ## 目录
 
-- `app/src/main` 包含共享的前台界面、USB 设备识别和 Home 读写。
+- `app/src/main` 包含共享的前台界面、USB 设备识别、灯光与手感设置、背键映射、手柄测试和配置备份。
 - `app/src/basic` 只提供轻量入口，构建时不引入 Shizuku。
-- `app/src/advanced` 包含本机 ADB 配对与启动、开机接收、Shizuku、Shell 进程、受权限保护的 Binder 桥、USB 暂停与恢复和可选调灯。
+- `app/src/advanced` 包含本机 ADB 配对与启动、开机接收、Shizuku、Shell 进程、受权限保护的 Binder 桥、USB 暂停与恢复、保持连接调灯和静默连接入口。
 - `app/src/test` 与 `app/src/testAdvanced` 分别测试共享逻辑和进阶功能。硬件验证步骤见[测试记录](TESTING.md)。
 
 ## 替换配对依赖
@@ -59,3 +59,7 @@ advancedImplementation files('libs/spake2-android.aar')
 2. 在 Android Studio 的 Generate Signed Bundle / APK 中选 APK，选对应 release 变体，用仓库外的密钥签名。也可用 SDK 的 apksigner 对上述未签名文件签名。勿在源文件、命令行参数或 CI 日志里存放密码。备份自己的密钥，后续保持签名一致。
 3. 用 `apksigner verify --verbose --print-certs 文件名.apk` 校验两份 APK，使用 `shasum -a 256 *.apk > SHA256SUMS.txt` 生成摘要。先安装到测试设备验证，再附到 GitHub Release。
 4. 同时提供本仓库源码、许可和 [spake2-java 2.2.1 源码](https://github.com/MuntashirAkon/spake2-java/archive/refs/tags/2.2.1.zip)。不要附带开发电脑上的 SDK、签名密钥、ADB 文件、厂商应用或个人日志。在发行说明里列出已测硬件，说明双口影响和自动关灯的写入风险。
+
+## 1.7.0 构建记录
+
+发布 APK 在提交前构建，保留了实机测试用的原始签名文件。Android 构建工具写入的版本控制元数据指向构建时的上一次提交。对应源码请使用标签 `v1.7.0`。独立检出的构建与签名 APK 逐项比对，除签名和版本控制元数据外，代码与资源内容一致。

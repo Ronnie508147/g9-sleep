@@ -20,7 +20,7 @@ public abstract class LightActivity extends Activity {
       chip = 0xff2a2e43,
       amber = 0xffffce98;
   TextView connection;
-  private Dialog popup;
+  Dialog popup;
 
   boolean advanced() {
     return false;
@@ -80,42 +80,7 @@ public abstract class LightActivity extends Activity {
     return head;
   }
 
-  private void toolbar(LinearLayout root) {
-    LinearLayout bar = box(root, true);
-    bar.setGravity(Gravity.CENTER_VERTICAL);
-    ImageView logo = new ImageView(this);
-    logo.setImageResource(R.drawable.icon);
-    bar.addView(logo, new LinearLayout.LayoutParams(dp(48), dp(48)));
-    TextView app = txt(bar, getString(R.string.app_name), 23, white, true, 0);
-    app.setPadding(dp(11), 0, 0, 0);
-    weight(app);
-    Button guide = btn(bar, "使用指南", v -> guide(0));
-    size(guide, -2, dp(48));
-    guide.setPadding(dp(12), 0, dp(12), 0);
-    guide.setTextSize(14);
-    fill(guide, Color.TRANSPARENT, muted);
-    adorn(guide, R.drawable.ic_guide, muted, 18);
-    if (advanced()) {
-      ImageButton options = new ImageButton(this);
-      options.setImageDrawable(icon(R.drawable.ic_gear, white, 22));
-      options.setContentDescription("设置");
-      options.setBackground(
-          new RippleDrawable(
-              android.content.res.ColorStateList.valueOf(0x33b8a6ff), surface(card, 16), null));
-      bar.addView(options, new LinearLayout.LayoutParams(dp(48), dp(48)));
-      options.setOnClickListener(v -> options());
-    }
-    bar.addOnLayoutChangeListener(
-        (v, l, t, r, b, ol, ot, or, ob) -> {
-          boolean narrow = r - l < dp(480);
-          String title = narrow ? "" : "使用指南";
-          if (!guide.getText().toString().equals(title)) {
-            guide.setText(title);
-            guide.setContentDescription("使用指南");
-            guide.setCompoundDrawablePadding(narrow ? 0 : dp(8));
-          }
-        });
-  }
+  Deck deck;
 
   String version() {
     try {
@@ -177,19 +142,20 @@ public abstract class LightActivity extends Activity {
     LinearLayout nav = box(content, true);
     Button prev = btn(nav, "上一步", null), next = btn(nav, "下一步", null);
     fill(next, mint, bg);
-    int pages = advanced() ? 3 : 2;
-    String[] labels = {"连接你的 G9", "把 Home 灯调到合适的亮度", "让手柄跟着屏幕休眠"};
+    int pages = advanced() ? 4 : 3;
+    String[] labels = {"连接你的 G9", "把 Home 灯调到合适的亮度", "调整手感与背键", "让手柄跟着屏幕休眠"};
     String[] instructions = {
       "接好手柄，确认首页显示「安卓模式」。同时按住视图键和菜单键约 2 秒，可在安卓、Xbox 和 DS5 三种模式间切换。",
       "点「读取」并允许访问 USB，首次读取会备份原值。拖动滑杆，松手后生效。0% 会熄灯，1% 是微光。调灯无需启动后台服务。",
-      "在 Y700 五代上打开无线调试，点「本机启动」完成配对。启动后可关闭调试。休眠时两个 USB 口会一起暂停数据，亮屏后恢复。只调灯可跳过此设置。"
+      "在灯光、摇杆或映射页选择要改的项目。调整时先看预览，点应用并确认才会保存。手柄测试显示安卓收到的摇杆、扳机和按键信号。",
+      "在 Y700 五代上打开无线调试，点「本机启动」完成配对。启动后可关闭调试。默认休眠会暂停两个 USB 口。只想自动关灯时，开启待机自动关灯，再到「休眠与连接」选择「仅关灯，保持 USB 连接」。"
     };
     class Flow {
       int index;
 
       void show(int i) {
         index = i;
-        art.page(i);
+        art.page(i == 3 ? 2 : i == 2 ? 0 : i);
         count.setText(getString(R.string.guide_progress, i + 1, pages));
         title.setText(labels[i]);
         desc.setText(instructions[i]);
@@ -226,10 +192,10 @@ public abstract class LightActivity extends Activity {
     txt(copy, "同时按住视图键和菜单键 2 秒切换模式", 13, 0xffd0cfe8, false, 5);
     hero.addView(copy, new FrameLayout.LayoutParams(-1, -2, Gravity.CENTER_VERTICAL));
     int sceneHeight =
-        dp(144)
+        dp(142)
             + dp(Math.round(Math.max(0, getResources().getConfiguration().fontScale - 1) * 120));
     root.addView(hero, new LinearLayout.LayoutParams(-1, sceneHeight));
-    top(hero, 16);
+    top(hero, 4);
   }
 
   final Handler h = new Handler(Looper.getMainLooper());
@@ -257,7 +223,9 @@ public abstract class LightActivity extends Activity {
     int l = getSharedPreferences("home", 0).getInt("last", -1);
     if (!sliding && l >= 0) {
       slider.setProgress(l & 255);
-      level.setText(levelLabel(l & 255));
+      String display = l == 1 ? "回报 1%" : levelLabel(l & 255);
+      if (!display.contentEquals(level.getText())) level.setText(display);
+      level.setTextSize(l == 1 ? 24 : 32);
     } else if (l < 0) level.setText("—");
   }
 
@@ -289,8 +257,10 @@ public abstract class LightActivity extends Activity {
           activeAndroid ? "●   G9  2026    ·    已连接" : color == muted ? "●   未连接" : "●   已识别手柄");
       connection.setTextColor(color == muted ? 0xffc3c3db : color);
     }
+    deck.mode(name, color);
     slider.setEnabled(
-        activeAndroid
+        !BuildConfig.READ_ONLY
+            && activeAndroid
             && !busy
             && pending < 0
             && getSharedPreferences("home", 0).contains("backup"));
@@ -311,7 +281,8 @@ public abstract class LightActivity extends Activity {
       };
   LinearLayout row;
   UsbManager usb;
-  boolean active, busy;
+  volatile boolean active;
+  boolean busy;
   int pending = -1;
   String permissionAction;
 
@@ -390,26 +361,8 @@ public abstract class LightActivity extends Activity {
   }
 
   void ui() {
-    ScrollView sc = new ScrollView(this);
-    sc.setBackgroundColor(bg);
-    sc.setVerticalScrollBarEnabled(false);
-    LinearLayout root = box(null, false);
-    sc.addView(root, new FrameLayout.LayoutParams(-1, -2));
-    root.setPadding(dp(24), dp(32), dp(24), dp(28));
-    sc.setOnApplyWindowInsetsListener(
-        (v, ins) -> {
-          Insets x =
-              ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-          int pad =
-              Math.max(
-                  dp(18),
-                  (getWindowManager().getCurrentWindowMetrics().getBounds().width()
-                          - dp(advanced() ? 1024 : 720))
-                      / 2);
-          root.setPadding(x.left + pad, x.top + dp(12), x.right + pad, x.bottom + dp(14));
-          return ins;
-        });
-    toolbar(root);
+    deck = new Deck(this);
+    LinearLayout root = deck.home;
     banner(root);
     row = box(root, true);
     top(row, 18);
@@ -505,15 +458,25 @@ public abstract class LightActivity extends Activity {
     back = txt(q, "", 13, muted, false, 8);
     backup();
     adorn(back, R.drawable.ic_backup, muted, 16);
-    txt(q, "0% 熄灯，1% 微光。熄灯后可在上方查看模式。", 13, muted, false, 9);
+    TextView lampHint = txt(q, "0% 熄灯，1% 微光。手柄可能将两者都回报为 1%。", 13, muted, false, 9);
+    if (BuildConfig.READ_ONLY) {
+      lamps.setVisibility(View.GONE);
+      adjust.setVisibility(View.GONE);
+      back.setVisibility(View.GONE);
+      lampHint.setVisibility(View.GONE);
+      light.setText("只读测试版   ·   不会修改手柄设置");
+    }
+    if (!advanced()) deck.quickLinks(panel());
     addAdvanced(root);
     row.addOnLayoutChangeListener(
         (v, a, b, c, d, e, f, g, j) -> {
           if (c - a != g - e) reflow(c - a);
         });
     reflow(getResources().getDisplayMetrics().widthPixels);
-    setContentView(sc);
-    if (!getSharedPreferences("guide", 0).getBoolean("seen", false)) guide(0);
+    deck.attach();
+    if (!BuildConfig.READ_ONLY
+        && !BuildConfig.DESIGN_PREVIEW
+        && !getSharedPreferences("guide", 0).getBoolean("seen", false)) guide(0);
   }
 
   void action(Button button, int resource, int tint) {
@@ -554,6 +517,7 @@ public abstract class LightActivity extends Activity {
           pending = -1;
           UsbDevice d = Lamp.pad(usb);
           if (d != null && usb.hasPermission(d)) requestLamp(op);
+          else if (op == 3) deck.unavailable(getString(R.string.usb_denied));
           else light.setText(R.string.usb_denied);
         }
       };
@@ -564,7 +528,8 @@ public abstract class LightActivity extends Activity {
     h.removeCallbacks(saveLevel);
     UsbDevice d = Lamp.pad(usb);
     if (d == null) {
-      light.setText(R.string.android_mode);
+      if (op == 3) deck.unavailable(getString(R.string.android_mode));
+      else light.setText(R.string.android_mode);
       return;
     }
     if (!usb.hasPermission(d)) {
@@ -576,7 +541,12 @@ public abstract class LightActivity extends Activity {
               new Intent(permissionAction).setPackage(getPackageName()),
               PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
       usb.requestPermission(d, p);
-      light.setText(R.string.allow_usb);
+      if (op == 3) deck.unavailable(getString(R.string.allow_usb));
+      else light.setText(R.string.allow_usb);
+      return;
+    }
+    if (op == 3) {
+      deck.read(d);
       return;
     }
     busy = true;
@@ -603,6 +573,17 @@ public abstract class LightActivity extends Activity {
         });
   }
 
+  @Override
+  public boolean dispatchKeyEvent(KeyEvent e) {
+    return (deck != null && deck.testing() && deck.test.key(e)) || super.dispatchKeyEvent(e);
+  }
+
+  @Override
+  public boolean dispatchGenericMotionEvent(MotionEvent e) {
+    return (deck != null && deck.testing() && deck.test.motion(e))
+        || super.dispatchGenericMotionEvent(e);
+  }
+
   void addAdvanced(LinearLayout root) {}
 
   @Override
@@ -619,11 +600,13 @@ public abstract class LightActivity extends Activity {
     super.onResume();
     active = true;
     modes.run();
+    deck.resume();
   }
 
   @Override
   public void onPause() {
     active = false;
+    deck.pause();
     h.removeCallbacks(modes);
     h.removeCallbacks(saveLevel);
     super.onPause();

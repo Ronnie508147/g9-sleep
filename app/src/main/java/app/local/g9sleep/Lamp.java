@@ -5,7 +5,7 @@ import android.hardware.usb.*;
 import java.io.*;
 import java.util.*;
 
-/** G9 2026 Home only. GCM reference: JRobertoMA/g9-control-center docs 01,02,03. */
+/** USB channel and Home lamp. GCM reference: JRobertoMA/g9-control-center docs 01–04. */
 final class Lamp {
   static boolean isPad(int vendor, int product, String name) {
     return vendor == 0x3537 && product == 0x1136 && "Legion Gaming Controller G9 2026".equals(name);
@@ -88,6 +88,12 @@ final class Lamp {
     return (target & 255) <= 1 || target != before;
   }
 
+  // B=0 is sent as black. Only recover the last hue if this app explicitly
+  // turned Home off and the readback is still consistent with that command.
+  static int resumeColor(int before, int last, int saved) {
+    return (before == 0 || before == 1) && last == 0 && saved >= 0 ? saved : before;
+  }
+
   static int display(int op, int target, int raw, int previous) throws IOException {
     if (op == 0) return raw == 1 && previous == 0 ? 0 : raw;
     if (target == 0 && raw == 1) return 0;
@@ -96,11 +102,31 @@ final class Lamp {
   }
 
   int writeAndRead(int target) throws IOException {
+    if (BuildConfig.READ_ONLY) throw new IOException("只读测试版不可写入");
     byte[] q = home(1, target >> 16, (target >> 8) & 255, target & 255);
     if (c.bulkTransfer(out, q, q.length, 500) != q.length) throw new IOException("写入未确认，请重新读取");
     byte[] ack = new byte[64];
     c.bulkTransfer(in, ack, 64, 500);
     return value(read());
+  }
+
+  Controller controller(java.util.function.BooleanSupplier allowed) {
+    return new Controller(
+        new Controller.Wire() {
+          public void send(byte[] q) throws IOException {
+            if (!allowed.getAsBoolean()) throw new IOException("连接已变化或已退出，请重新读取");
+            if (BuildConfig.READ_ONLY && !Controller.readRequest(q))
+              throw new IOException("只读测试版不可写入");
+            if (c.bulkTransfer(out, q, q.length, 450) != q.length)
+              throw new IOException("USB 传输中断");
+          }
+
+          public byte[] receive() {
+            byte[] a = new byte[64];
+            int n = c.bulkTransfer(in, a, a.length, 420);
+            return n > 0 ? Arrays.copyOf(a, n) : null;
+          }
+        });
   }
 
   interface Transaction<T> {
@@ -143,6 +169,11 @@ final class Lamp {
     }
   }
 
+  static void manualChange(Context ctx) {
+    android.content.SharedPreferences p = ctx.getSharedPreferences("home", 0);
+    p.edit().putLong("manual", p.getLong("manual", 0) + 1).apply();
+  }
+
   String apply(Context ctx, UsbManager m, UsbDevice d, int op) throws Exception {
     return connected(
         m,
@@ -155,15 +186,21 @@ final class Lamp {
             if (!prefs.edit().putInt("backup", before).commit()) throw new IOException("备份失败，未修改");
             original = before;
           }
+          int last = prefs.getInt("last", -1);
+          int color = resumeColor(before, last, prefs.getInt("beforeOff", -1));
           int after = before, desired = before;
           if (op != 0) {
-            desired = target(op, before, original);
+            desired = target(op, color, original);
+            manualChange(ctx);
             if (mustWrite(desired, before)) {
               after = writeAndRead(desired);
             }
           }
-          int shown = display(op, desired, after, prefs.getInt("last", -1));
-          prefs.edit().putInt("last", shown).putInt("raw", after).apply();
+          int shown = display(op, desired, after, last);
+          SharedPreferences.Editor edit = prefs.edit().putInt("last", shown).putInt("raw", after);
+          if (op == 1 || op == 100) edit.putInt("beforeOff", color);
+          else if (shown != 0) edit.remove("beforeOff");
+          edit.apply();
           if (shown == 0)
             return (op == 0 ? "上次设置 0%" : "已发送熄灯指令 0%") + "  ·  手柄回报 " + (after & 255) + "%";
           return (op == 0 ? "已读取" : op == 2 ? "已恢复" : "已设置") + "  ·  " + label(shown);

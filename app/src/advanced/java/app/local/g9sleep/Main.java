@@ -32,7 +32,8 @@ public final class Main extends LightActivity {
   }
 
   Switch nightSwitch;
-  TextView nightInfo;
+  TextView nightInfo, hint;
+  boolean keepUsb, canKeep;
   boolean syncing;
   Button control, stop, local;
   LocalPanel panel;
@@ -133,7 +134,7 @@ public final class Main extends LightActivity {
               .show();
         });
     tip = txt(root, "", 14, amber, false, 4);
-    TextView hint = txt(root, "休眠时两个 USB 口会同时暂停数据，按平板电源键恢复。接其他外设前请先暂停休眠。", 13, muted, false, 15);
+    hint = txt(root, "", 13, muted, false, 15);
     adorn(hint, R.drawable.ic_info, muted, 16);
     hint.setGravity(Gravity.CENTER_VERTICAL);
     if (!"TB323FU".equals(Build.MODEL)) {
@@ -147,7 +148,50 @@ public final class Main extends LightActivity {
   void options() {
     LinearLayout root = box(null, false);
     root.setPadding(dp(24), dp(22), dp(24), dp(24));
-    heading(root, R.drawable.ic_gear, "设置");
+    heading(root, R.drawable.ic_gear, "休眠与连接");
+    Switch keep = new Switch(this);
+    keep.setText(R.string.keep_usb);
+    keep.setTextColor(white);
+    keep.setTextSize(16);
+    keep.setChecked(keepUsb);
+    keep.setEnabled(canKeep);
+    root.addView(keep, new LinearLayout.LayoutParams(-1, dp(52)));
+    txt(root, "长时间待机后手柄无法重连时可开启。需开启待机自动关灯，保留连接可能更耗电。关闭后恢复双口 USB 休眠。", 13, muted, false, 0);
+    keep.setOnClickListener(v -> send(keep.isChecked() ? "K" : "k"));
+    rule(root);
+    Switch quiet = new Switch(this);
+    quiet.setText(R.string.quiet_label);
+    quiet.setTextColor(white);
+    quiet.setTextSize(16);
+    quiet.setChecked(QuietAttach.enabled(this));
+    root.addView(quiet, new LinearLayout.LayoutParams(-1, dp(52)));
+    TextView quietInfo = txt(root, QuietAttach.summary(this), 13, muted, false, 0);
+    quiet.setOnClickListener(
+        v -> {
+          boolean want = quiet.isChecked();
+          quiet.setChecked(QuietAttach.enabled(this));
+          Runnable change =
+              () -> {
+                try {
+                  QuietAttach.enable(this, want);
+                } catch (RuntimeException e) {
+                  Toast.makeText(this, "系统未允许修改连接入口", Toast.LENGTH_LONG).show();
+                }
+                quiet.setChecked(QuietAttach.enabled(this));
+                quietInfo.setText(QuietAttach.summary(this));
+              };
+          if (!want) {
+            change.run();
+            return;
+          }
+          new android.app.AlertDialog.Builder(this)
+              .setTitle("启用静默连接？")
+              .setMessage(R.string.quiet_explain)
+              .setNegativeButton("取消", null)
+              .setPositiveButton("启用", (d, w) -> change.run())
+              .show();
+        });
+    rule(root);
     txt(root, "休眠记录", 15, white, true, 14);
     txt(root, online ? details : "本机服务未启动", 14, muted, false, 5);
     rule(root);
@@ -167,7 +211,7 @@ public final class Main extends LightActivity {
     txt(root, "需已配对且无线调试可用，或 Shizuku 已运行并授权。重启后若无线调试关闭，需手动开启再启动。", 13, muted, false, 0);
 
     rule(root);
-    txt(root, "G9 智能休眠   ·   进阶版   " + version(), 14, muted, false, 16);
+    txt(root, "G9 手柄助手   ·   进阶版   " + version(), 14, muted, false, 16);
     txt(root, "支持拯救者 Y700 五代联想系统与 G9 2026 手柄", 13, muted, false, 6);
     Button done = btn(box(root, true), "完成", v -> closeSheet());
     fill(done, mint, bg);
@@ -185,6 +229,17 @@ public final class Main extends LightActivity {
     enabled = online && parts[0].equals("1");
     boolean supports = online && parts.length >= 8;
     boolean on = supports ? "1".equals(parts[6]) : Bridge.lampEnabled(this);
+    canKeep = parts.length >= 9;
+    keepUsb =
+        canKeep
+            ? "1".equals(parts[8])
+            : getSharedPreferences("startup", 0).getBoolean(Bridge.KEEP_USB, false);
+    hint.setText(
+        keepUsb
+            ? (on
+                ? "仅关灯 · USB 保持连接，亮屏后恢复 Home 灯。待机耗电可能增加。"
+                : "USB 保持连接。请开启待机自动关灯，或在「休眠与连接」中关闭仅关灯模式。")
+            : "休眠时两个 USB 口会同时暂停数据，按平板电源键恢复。接其他外设前请先暂停休眠。");
     syncing = true;
     nightSwitch.setChecked(on);
     nightSwitch.setEnabled(supports && (enabled || on));
@@ -224,7 +279,7 @@ public final class Main extends LightActivity {
                 + parts[3]
                 + " 次  ·  "
                 + parts[4]
-                + (parts[3].equals("0") ? "" : "  ·  上次暂停 " + parts[5] + " 秒")
+                + (parts[3].equals("0") ? "" : "  ·  上次待机 " + parts[5] + " 秒")
             : "";
     history.setVisibility(online && !parts[3].equals("0") ? View.VISIBLE : View.GONE);
     history.setText(details);

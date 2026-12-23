@@ -97,4 +97,63 @@ public class NightLightTest {
     n.restore(f);
     assertEquals(Arrays.asList(0, 21), f.writes);
   }
+
+  @Test
+  public void longWakeCanRecoverAfterOldThreeSecondWindow() throws Exception {
+    n.darken(f, 0);
+    WakeWindow window = new WakeWindow(1000, true);
+    assertTrue(window.open(5000));
+    assertTrue(window.open(45999));
+    assertFalse(window.open(46000));
+    assertFalse(new WakeWindow(1000, false).open(9000));
+    assertTrue(window.interval(15000) > window.interval(1100));
+    n.restore(f);
+    assertEquals(Arrays.asList(0, 21), f.writes);
+  }
+
+  @Test
+  public void homeAfterLongSleepRestoresOriginalColorOnce() throws Exception {
+    f.value = 0x641215;
+    n.darken(f, 0);
+    WakeWindow w = new WakeWindow(0, true);
+    assertTrue(w.awaitingHome(45000, true, true));
+    assertTrue(w.awaitingHome(230000, true, true));
+    n.restore(f);
+    n.restore(f);
+    assertEquals(Arrays.asList(0, 0x641215), f.writes);
+  }
+
+  @Test
+  public void lateDiscoveryHasLimits() {
+    WakeWindow w = new WakeWindow(0, true);
+    assertFalse(w.awaitingHome(44999, true, true));
+    assertFalse(w.awaitingHome(600000, true, true));
+    assertFalse(w.awaitingHome(60000, false, true));
+    assertFalse(w.awaitingHome(60000, true, false));
+    assertFalse(new WakeWindow(0, false).awaitingHome(60000, true, true));
+  }
+
+  @Test
+  public void missingWakeAckIsVerifiedWithoutSendingTwice() throws Exception {
+    n.darken(f, 0);
+    f.dropReply = true;
+    assertThrows(IOException.class, () -> n.restore(f));
+    assertTrue(n.pending());
+    f.dropReply = false;
+    n.restore(f);
+    assertFalse(n.pending());
+    assertEquals(Arrays.asList(0, 21), f.writes);
+  }
+
+  @Test
+  public void doNotRepeatUnconfirmedRestore() throws Exception {
+    n.darken(f, 0);
+    f.dropReply = true;
+    assertThrows(IOException.class, () -> n.restore(f));
+    f.value = 1;
+    assertThrows(IOException.class, () -> n.restore(f));
+    n.abandon();
+    assertFalse(n.pending());
+    assertEquals(Arrays.asList(0, 21), f.writes);
+  }
 }

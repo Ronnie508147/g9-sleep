@@ -14,6 +14,10 @@ final class NightLight {
   private long nextAllowed;
   private int saved = -1;
   private String identity;
+  // A lost reply may mean the controller already applied the command.
+  // Further attempts in this cycle may only verify it.
+  private boolean restoreSent;
+  private long manualAt;
   volatile String status = "未启用";
 
   interface Port {
@@ -45,6 +49,7 @@ final class NightLight {
       status = "状态已变化，跳过关灯";
       return;
     }
+    restoreSent = false;
     saved = before;
     identity = id;
     nextAllowed = now + COOLDOWN_MS;
@@ -75,6 +80,8 @@ final class NightLight {
       abandon();
       return;
     }
+    if (restoreSent) throw new IOException("等待确认原亮度");
+    restoreSent = true;
     if (port.write(saved) != saved) throw new IOException("未确认恢复");
     status = "已恢复 Home 灯 " + (saved & 255) + "%";
     clear();
@@ -83,6 +90,7 @@ final class NightLight {
   private void clear() {
     saved = -1;
     identity = null;
+    restoreSent = false;
   }
 
   void abandon() {
@@ -98,7 +106,7 @@ final class NightLight {
     UsbManager m = G9Port.shell.getSystemService(UsbManager.class);
     UsbDevice d = Lamp.pad(m);
     if (d == null) {
-      if (waking) abandon();
+      if (waking) throw new IOException("等待 G9 重新连接");
       else status = "调灯仅支持安卓模式";
       return;
     }
@@ -116,8 +124,14 @@ final class NightLight {
     args.putString("identity", identity);
     args.putLong("next", nextAllowed);
     args.putBoolean("wake", waking);
+    args.putBoolean("sent", restoreSent);
+    args.putLong("manual", manualAt);
+    // Assume a write was possible until the app reports otherwise.
+    if (waking) restoreSent = true;
     Bundle result = Engine.callApp("home", args);
     if (result == null || !result.containsKey("status")) throw new IOException("未收到调灯结果");
+    restoreSent = result.getBoolean("sent", waking);
+    manualAt = result.getLong("manual", manualAt);
     saved = result.getInt("saved", -1);
     identity = result.getString("identity");
     nextAllowed = result.getLong("next");
@@ -129,6 +143,8 @@ final class NightLight {
   // transitions above. No arbitrary USB packets or commands are accepted.
   static Bundle dispatch(Context ctx, Bundle data) {
     NightLight task = new NightLight();
+    task.restoreSent = data.getBoolean("sent");
+    task.manualAt = data.getLong("manual");
     task.saved = data.getInt("saved", -1);
     task.identity = data.getString("identity");
     task.nextAllowed = data.getLong("next");
@@ -152,6 +168,8 @@ final class NightLight {
       result.putBoolean("error", true);
     }
     result.putString("status", task.status);
+    result.putBoolean("sent", task.restoreSent);
+    result.putLong("manual", task.manualAt);
     result.putInt("saved", task.saved);
     result.putLong("next", task.nextAllowed);
     result.putString("identity", task.identity);
@@ -164,6 +182,13 @@ final class NightLight {
         m,
         d,
         () -> {
+          long revision = ctx.getSharedPreferences("home", 0).getLong("manual", 0);
+          if (waking && revision != manualAt) {
+            status = "检测到手动调灯，保留新设置";
+            clear();
+            return null;
+          }
+          manualAt = revision;
           Port p =
               new Port() {
                 public int read() throws Exception {

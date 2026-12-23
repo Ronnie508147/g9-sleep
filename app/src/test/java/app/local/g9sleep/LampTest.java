@@ -51,6 +51,10 @@ public class LampTest {
   @org.junit.Test
   public void preserveColorAndRestoreBackup() {
     int original = 0x0a140f;
+    assertEquals(0x0a1415, Lamp.target(121, Lamp.resumeColor(1, 0, original), 0));
+    assertEquals(1, Lamp.resumeColor(1, 1, original));
+    assertEquals(0x0c1f28, Lamp.resumeColor(0x0c1f28, 0, original));
+    assertEquals(0, Lamp.resumeColor(0, 0, -1));
     assertEquals(0x0a1401, Lamp.target(101, original, 0));
     assertEquals(original, Lamp.target(2, 0, original));
     assertFalse(Lamp.mustWrite(original, original));

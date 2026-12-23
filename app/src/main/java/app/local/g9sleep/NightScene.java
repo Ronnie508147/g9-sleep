@@ -11,6 +11,18 @@ final class NightScene extends View {
   private final boolean banner;
   private int page;
   private Picture frame;
+  private boolean custom;
+  private int leftColor, rightColor, homeColor;
+
+  void colors(int l, int r, int h) {
+    if (custom && l == leftColor && r == rightColor && h == homeColor) return;
+    custom = true;
+    leftColor = l;
+    rightColor = r;
+    homeColor = h;
+    rebuild();
+    invalidate();
+  }
 
   public NightScene(Context context) {
     this(context, true);
@@ -201,7 +213,7 @@ final class NightScene extends View {
 
   private void stick(Canvas c, float x, float y) {
     c.drawCircle(x, y, 14, solid(0xff0a0916));
-    c.drawCircle(x, y - 1, 12, line(0xff9f86ff, 1.4f));
+    c.drawCircle(x, y - 1, 12, line(custom ? 0xff787593 : 0xff9f86ff, 1.4f));
     c.drawCircle(x, y - 1, 10, wash(y - 12, y + 9, 0xff6d6988, 0xff151424));
     c.drawCircle(x, y - 2, 7.4f, solid(0xff232236));
     c.drawCircle(x, y - 2, 7.3f, line(0xff11111d, .8f));
@@ -227,7 +239,17 @@ final class NightScene extends View {
       c.drawPath(p, wash(-53, 60, 0xff6a678d, 0xff302d4a, 0xff19192c));
       c.drawPath(p, line(0xffa09ac8, 1.25f));
       c.drawLine(113, -50, 113, 43, line(0xff100f1e, 3));
-      c.drawLine(155, -31, 160, 36, line(0xff9380ff, 1.6f));
+      int strip = sign < 0 ? leftColor : rightColor;
+      if (custom && strip != 0) {
+        for (int j = 5; j >= 1; j--)
+          c.drawLine(155, -31, 160, 36, line((strip & 0xffffff) | 0x22000000, 3 + j * 2));
+      }
+      c.drawLine(
+          155,
+          -31,
+          160,
+          36,
+          line(custom ? (strip == 0 ? 0xff3b3856 : strip) : 0xff9380ff, custom ? 3 : 1.6f));
       c.drawRoundRect(120, -44, 129, -40, 2, 2, solid(0xff131423));
       if (sign < 0) {
         stick(c, 137, -21);
@@ -243,8 +265,13 @@ final class NightScene extends View {
           c.drawCircle(
               x, y - 1, 3.7f, solid(new int[] {0xff78e9d0, 0xffff98b1, 0xffffd99b, 0xff8db4ff}[i]));
         }
-        c.drawCircle(150, 34, 4, solid(0xffd9c3ff));
-        glow(c, 150, 34, 14, 0xaba685ff);
+        if (!custom || homeColor != 0)
+          glow(c, 150, 34, 17, custom ? (homeColor & 0xffffff) | 0xbb000000 : 0xaba685ff);
+        c.drawCircle(
+            150,
+            34,
+            custom ? 5 : 4,
+            solid(custom ? (homeColor == 0 ? 0xff131423 : homeColor) : 0xffd9c3ff));
       }
       c.restore();
     }
@@ -290,7 +317,7 @@ final class NightScene extends View {
       star(c, -53, -42, 6);
     } else {
       c.scale(size, size);
-      c.rotate(-4);
+      if (!custom) c.rotate(-4);
       pad(c);
     }
     c.restore();

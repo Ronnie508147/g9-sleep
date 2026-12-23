@@ -12,6 +12,21 @@
         <package android:name="moe.shizuku.privileged.api" />
     </queries>
     <application android:name=".Boot">
+        <activity
+            android:name=".QuietAttach"
+            android:label="@string/quiet_name"
+            android:enabled="false"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/g9_android" />
+        </activity>
         <receiver android:name=".PairReply" android:exported="false" />
         <provider
             android:name=".Bridge"

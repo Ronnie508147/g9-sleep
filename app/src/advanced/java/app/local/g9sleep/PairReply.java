@@ -91,7 +91,7 @@ public final class PairReply extends BroadcastReceiver {
             n.notify(
                 ID,
                 builder(app)
-                    .setContentTitle("G9 智能休眠")
+                    .setContentTitle(app.getString(R.string.app_name))
                     .setContentText(LocalAdb.status)
                     .setStyle(new Notification.BigTextStyle().bigText(LocalAdb.status))
                     .setAutoCancel(true)

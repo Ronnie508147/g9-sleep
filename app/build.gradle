@@ -3,6 +3,10 @@ plugins {
 }
 
 android {
+    def probe = providers.gradleProperty("readOnlyPreview").orNull == "true"
+    def preview = providers.gradleProperty("designPreview").orNull == "true"
+    if (probe && preview) throw new GradleException("Choose one preview")
+    buildFeatures { buildConfig true }
     namespace 'app.local.g9sleep'
     compileSdk 36
     buildToolsVersion '36.0.0'
@@ -11,19 +15,23 @@ android {
         applicationId 'app.local.g9sleep'
         minSdk 33
         targetSdk 36
-        versionCode 9
-        versionName '1.6.1'
+        versionCode 13
+        versionName '1.7.0'
+        buildConfigField "boolean", "READ_ONLY", "false"
+        buildConfigField "boolean", "DESIGN_PREVIEW", "false"
     }
     flavorDimensions 'edition'
     productFlavors {
         basic {
             dimension 'edition'
-            applicationIdSuffix '.basic'
-            resValue 'string', 'app_name', 'G9 灯光助手'
+            applicationIdSuffix probe ? '.probe' : (preview ? '.preview' : '.basic')
+            buildConfigField "boolean", "DESIGN_PREVIEW", preview.toString()
+            buildConfigField "boolean", "READ_ONLY", probe.toString()
+            resValue 'string', 'app_name', probe ? 'G9 只读测试' : (preview ? 'G9 手柄助手 · 预览' : 'G9 灯光助手')
         }
         advanced {
             dimension 'edition'
-            resValue 'string', 'app_name', 'G9 智能休眠'
+            resValue 'string', 'app_name', 'G9 手柄助手'
         }
     }
     compileOptions {

@@ -5,4 +5,9 @@
     <string name="allow_usb">请在系统弹窗中允许访问 G9</string>
     <string name="reading">正在读取手柄…</string>
     <string name="failed">操作未完成 · %1$s</string>
+    <string name="input_source">已连接　·　%1$s</string>
+    <string name="input_key">最近按键　·　%1$s　 Android %2$d　/　Scan %3$d</string>
+    <string name="axis_number">%1$d</string>
+    <string name="axis_percent">%1$d%%</string>
+    <string name="read_label">已读取　·　%1$s</string>
 </resources>

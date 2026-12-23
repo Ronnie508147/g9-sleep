@@ -1,4 +1,8 @@
 <resources>
+    <string name="keep_usb">仅关灯，保持 USB 连接</string>
+    <string name="quiet_name">G9 静默连接</string>
+    <string name="quiet_label">静默连接</string>
+    <string name="quiet_explain">下次连接安卓模式的 G9 时，在系统弹窗选择「G9 静默连接」并勾选始终使用。连接时系统会允许本应用访问这只手柄，不会自动打开主界面。\n\n不更改极致操控。要退出可关闭此开关，如有需要再到系统应用信息清除默认打开设置。</string>
     <string name="unsupported">自动休眠仅支持 TB323FU。仍可使用基础功能。</string>
     <string name="granted">已授权，将在开机时尝试启动</string>
     <string name="denied">未获得 Shizuku 授权。</string>
