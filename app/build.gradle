@@ -11,8 +11,8 @@ android {
         applicationId 'app.local.g9sleep'
         minSdk 33
         targetSdk 36
-        versionCode 8
-        versionName '1.6.0'
+        versionCode 9
+        versionName '1.6.1'
     }
     flavorDimensions 'edition'
     productFlavors {

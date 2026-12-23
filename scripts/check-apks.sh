@@ -15,7 +15,8 @@ for edition in basic advanced; do
     unzip -p "$file" 'classes*.dex' >"$tmp/code"
     grep -Fq 'android.hardware.usb.host' "$tmp/manifest"
     grep -aFq 'Lapp/local/g9sleep/Lamp;' "$tmp/code"
-    if grep -qE 'android.permission.WRITE_SECURE_SETTINGS' "$tmp/manifest"; then
+    "$tools/aapt" dump permissions "$file" | grep '^uses-permission' >"$tmp/requested" || true
+    if grep -vE "^uses-permission: name='(android[.]permission[.](INTERNET|POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED)|moe[.]shizuku[.]manager[.]permission[.]API_V23)'$" "$tmp/requested"; then
       echo "Unexpected permission in $file" >&2; exit 1
     fi
     if [[ "$edition" == basic ]]; then
