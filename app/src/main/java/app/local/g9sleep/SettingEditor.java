@@ -22,6 +22,7 @@ final class SettingEditor {
   private Button apply, undo;
   private TextView hint, subtitle;
   private int group;
+  private boolean linked;
   private final java.util.List<Runnable> swatches = new java.util.ArrayList<>();
   private static final int[] HUES = {0, 22, 40, 85, 128, 157, 195, 231, -1};
   private static final String[] COLORS = {"红", "橙", "黄", "绿", "青", "蓝", "紫", "粉", "白"};
@@ -43,6 +44,7 @@ final class SettingEditor {
     this.backup = backup;
     this.preview = preview;
     this.save = save;
+    linked = false;
     if (item.back() && draft[0] >= 239) group = draft[0] >= 247 ? 2 : 1;
   }
 
@@ -66,6 +68,8 @@ final class SettingEditor {
     subtitle = a.txt(title, "", 13, a.green, true, 0);
     a.size(subtitle, -2, -2);
     fields = a.box(parent, false);
+    if (item == GRIPS && !BuildConfig.READ_ONLY && !BuildConfig.DESIGN_PREVIEW)
+      a.deck.vibration = new VibrationTest(a, a.deck.panel.device, parent);
     hint = a.txt(parent, "", 13, a.muted, false, 13);
     parent.addView(new Space(a), new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout actions = a.box(parent, true);
@@ -110,15 +114,17 @@ final class SettingEditor {
     boolean valid = valid(item, draft), changed = !Arrays.equals(initial, draft);
     boolean dark = item.strip() && draft[3] == 255;
     String text =
-        item.zone()
-            ? (item == LS || item == RS ? "内圈以内不响应，达到外圈时输出最大。" : "从起点开始响应，到终点时达到满量程。")
-            : item.back()
-                ? "指向摇杆方向时，按下背键会输出该方向的满行程。"
-                : item == LAYOUT
-                    ? "切换布局会同时交换 A 与 B、X 与 Y。"
-                    : item == HOME
-                        ? "0% 和 1% 都可能回报 1%。完全熄灯请用概览页的熄灯键。"
-                        : dark ? "选择灯效或下方颜色即可预览亮灯效果。" : "调整只影响屏幕预览，确认保存后才会改变灯光。";
+        item == GRIPS
+            ? "LT 测左侧，RT 测右侧，松开即停。单次最长 15 秒。测试使用已应用的档位。"
+            : item.zone()
+                ? (item == LS || item == RS ? "内圈以内不响应，达到外圈时输出最大。" : "从起点开始响应，到终点时达到满量程。")
+                : item.back()
+                    ? "指向摇杆方向时，按下背键会输出该方向的满行程。"
+                    : item == LAYOUT
+                        ? "切换布局会同时交换 A 与 B、X 与 Y。"
+                        : item == HOME
+                            ? "0% 和 1% 都可能回报 1%。完全熄灯请用概览页的熄灯键。"
+                            : dark ? "选择灯效或下方颜色即可预览亮灯效果。" : "调整只影响屏幕预览，确认保存后才会改变灯光。";
     hint.setText(valid ? text : "起点必须小于终点，请调整行程范围。");
     hint.setTextColor(valid ? a.muted : a.amber);
     subtitle.setText(BuildConfig.READ_ONLY ? "只读" : changed ? "预览中" : "当前设置");
@@ -152,7 +158,8 @@ final class SettingEditor {
   private void render() {
     fields.removeAllViews();
     swatches.clear();
-    if (item.zone()) zones();
+    if (item == GRIPS) vibration();
+    else if (item.zone()) zones();
     else if (item.back()) mapping();
     else if (item == LAYOUT) {
       for (int code : new int[] {16, 4}) {
@@ -169,6 +176,43 @@ final class SettingEditor {
       }
     } else lights();
     refresh();
+  }
+
+  private void vibration() {
+    LinearLayout top = a.box(fields, true);
+    top.setGravity(Gravity.CENTER_VERTICAL);
+    a.weight(a.txt(top, "左右同步", 15, a.muted, false, 0));
+    Switch link = new Switch(a);
+    link.setContentDescription("左右同步");
+    link.setChecked(linked);
+    link.setOnCheckedChangeListener((v, on) -> linked = on);
+    top.addView(link, new LinearLayout.LayoutParams(-2, dp(42)));
+    for (int i = 0; i < 2; i++) {
+      int side = i;
+      String name = i == 0 ? "左握把" : "右握把";
+      LinearLayout title = a.box(fields, true);
+      a.top(title, 12);
+      a.weight(a.txt(title, name, 16, a.white, true, 0));
+      TextView value = a.txt(title, draft[i] + "%", 16, a.green, true, 0);
+      a.size(value, -2, -2);
+      LinearLayout row = a.box(fields, true);
+      for (int level = 0; level <= 100; level += 25) {
+        int n = level;
+        Button b =
+            choice(
+                row,
+                n == 0 ? "关闭" : n + "%",
+                draft[i] == n,
+                v -> {
+                  draft[side] = n;
+                  if (linked) draft[1 - side] = n;
+                  render();
+                });
+        b.setContentDescription(name + " " + n + "%");
+        b.setTextSize(13);
+        if (n == draft[i]) a.fill(b, a.mint, a.bg);
+      }
+    }
   }
 
   private void zones() {

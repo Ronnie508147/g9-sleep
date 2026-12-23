@@ -18,7 +18,8 @@ final class Controller {
     R4("R4"),
     L5("L5"),
     R5("R5"),
-    LAYOUT("布局");
+    LAYOUT("布局"),
+    GRIPS("握把震动");
     final String title;
 
     Item(String title) {
@@ -74,6 +75,7 @@ final class Controller {
       return v.length == 6 && v[1] <= 100 && v[2] <= 100 && indexOf(EFFECTS, v[3]) >= 0;
     if (item == Item.HOME) return v.length == 3 && v[1] <= 100 && v[2] <= 100;
     if (item.zone()) return v.length == 2 && v[0] < v[1] && v[1] <= 100;
+    if (item == Item.GRIPS) return v.length == 2 && v[0] <= 100 && v[1] <= 100;
     if (item.back()) return v.length == 1 && indexOf(KEYS, v[0]) >= 0;
     return v.length == 1 && (v[0] == 16 || v[0] == 4);
   }
@@ -104,6 +106,7 @@ final class Controller {
   static boolean readRequest(byte[] q) {
     if (q == null || q.length < 3) return false;
     if (Arrays.equals(q, frame(30, 0)) || Arrays.equals(q, Lamp.home(0, 0, 0, 0))) return true;
+    if (Arrays.equals(q, gripQuery())) return true;
     if (q.length != 6) return false;
     return (q[4] >= 1 && q[4] <= 2 && Arrays.equals(q, frame(5, 12, 6, 0, q[4])))
         || (q[1] >= 1 && q[1] <= 8 && Arrays.equals(q, frame(7, q[1], 6, 0, 0)))
@@ -140,7 +143,37 @@ final class Controller {
     return has(p, 6, 31, 0, n);
   }
 
+  private static byte[] gripQuery() {
+    return frame(0x25, 1, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+  }
+
+  private byte[] gripPacket() throws IOException {
+    return exchange(
+        gripQuery(), false, p -> has(p, 13, 0x25, 1, 13, 0) && u(p[4]) <= 100 && u(p[8]) <= 100);
+  }
+
+  private static int[] grips(byte[] p) {
+    return new int[] {u(p[4]), u(p[8])};
+  }
+
+  // Preserve all six device-specific trigger bytes. Profiles store only the two grip levels.
+  private int[] setGrips(int[] expected, int[] next) throws IOException {
+    byte[] live = gripPacket();
+    if (!Arrays.equals(grips(live), expected)) throw new IOException("震动设置已变化，请重新读取");
+    if (Arrays.equals(expected, next)) return grips(live);
+    byte[] cmd = Arrays.copyOf(live, 13);
+    cmd[3] = 1;
+    cmd[4] = (byte) next[0];
+    cmd[8] = (byte) next[1];
+    cmd[12] = Lamp.sum(cmd, 12);
+    echo(cmd);
+    byte[] actual = gripPacket();
+    if (!Arrays.equals(cmd, 4, 12, actual, 4, 12)) throw new IOException("震动回读不一致，请刷新核对");
+    return grips(actual);
+  }
+
   int[] read(Item item) throws IOException {
+    if (item == Item.GRIPS) return grips(gripPacket());
     int[] v;
     if (item == Item.HOME) {
       byte[] p = exchange(Lamp.home(0, 0, 0, 0), false, a -> Lamp.valid(a, a.length) && a[3] == 0);
@@ -179,6 +212,7 @@ final class Controller {
 
   int[] apply(Item item, int[] expected, int[] v) throws IOException {
     if (!valid(item, expected) || !valid(item, v)) throw new IOException("设置范围无效");
+    if (item == Item.GRIPS) return setGrips(expected, v);
     if (!Arrays.equals(read(item), expected)) throw new IOException("配置已变化，请重读后再操作");
     if (Arrays.equals(v, expected)) return expected;
     if (item.strip()) {

@@ -12,23 +12,32 @@ import android.window.OnBackInvokedDispatcher;
 
 /** One navigation surface for the dashboard, editors and live diagnostics. */
 final class Deck {
-  static final String[] NAMES = {"设备概览", "灯光管理", "摇杆与扳机", "按键映射", "手柄测试"};
+  static final int PROFILES = 5;
+  static final String[] NAMES = {"设备概览", "灯光管理", "摇杆与扳机", "按键映射", "手柄测试", "震动与配置"};
   static final int[] ICONS = {
     R.drawable.ic_home,
     R.drawable.ic_sun,
     R.drawable.ic_sticks,
     R.drawable.ic_map,
-    R.drawable.ic_gamepad
+    R.drawable.ic_gamepad,
+    R.drawable.ic_vibration
   };
   final LightActivity a;
   final LinearLayout shell, side, main, home, body;
   final ScrollView content;
-  final Button[] nav = new Button[5];
+  final Button[] nav = new Button[NAMES.length];
   final TextView heading, mode;
   final Button reload, backup;
   final ScrollView rail;
   final OnBackInvokedCallback back = () -> go(0);
   PadTest test;
+  VibrationTest vibration;
+
+  void clearVibration() {
+    if (vibration != null) vibration.stop();
+    vibration = null;
+  }
+
   SettingsPanel panel;
   private boolean selectTrigger;
   boolean wide, registered, readOnResume;
@@ -135,7 +144,7 @@ final class Deck {
     }
     LinearLayout n = a.box(side, !wide);
     a.top(n, wide ? 14 : 0);
-    for (int i = 0; i < nav.length; i++) {
+    for (int i : new int[] {0, 1, 2, 3, PROFILES, 4}) {
       final int k = i;
       nav[i] = entry(n, NAMES[i], ICONS[i], v -> go(k));
     }
@@ -165,6 +174,7 @@ final class Deck {
             case "摇杆与扳机" -> "摇杆";
             case "按键映射" -> "映射";
             case "手柄测试" -> "测试";
+            case "震动与配置" -> "震动";
             case "使用指南" -> "指南";
             case "休眠与连接" -> "设置";
             case "智能休眠" -> "休眠";
@@ -258,7 +268,7 @@ final class Deck {
   }
 
   private void style() {
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < nav.length; i++) {
       boolean on = page == i;
       a.fill(nav[i], on ? 0xff393253 : 0, on ? 0xffd4caff : a.muted);
       nav[i].setSelected(on);
@@ -296,7 +306,7 @@ final class Deck {
   }
 
   boolean editing() {
-    return page >= 1 && page <= 3;
+    return (page >= 1 && page <= 3) || page == PROFILES;
   }
 
   boolean testing() {
@@ -305,6 +315,7 @@ final class Deck {
 
   void go(int next) {
     if (a.busy || a.pending >= 0 || page == next) return;
+    clearVibration();
     if (test != null) {
       test.stop();
       test = null;
@@ -372,6 +383,7 @@ final class Deck {
   }
 
   void unavailable(String msg) {
+    clearVibration();
     if (page == 0) {
       a.light.setText(msg);
       return;
@@ -428,6 +440,7 @@ final class Deck {
   }
 
   void pause() {
+    if (vibration != null) vibration.stop();
     if (test != null) test.stop();
   }
 }

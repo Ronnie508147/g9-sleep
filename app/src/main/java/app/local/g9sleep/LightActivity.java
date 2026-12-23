@@ -147,8 +147,9 @@ public abstract class LightActivity extends Activity {
     String[] instructions = {
       "接好手柄，确认首页显示「安卓模式」。同时按住视图键和菜单键约 2 秒，可在安卓、Xbox 和 DS5 三种模式间切换。",
       "点「读取」并允许访问 USB，首次读取会备份原值。拖动滑杆，松手后生效。0% 会熄灯，1% 是微光。调灯无需启动后台服务。",
-      "在灯光、摇杆或映射页选择要改的项目。调整时先看预览，点应用并确认才会保存。手柄测试显示安卓收到的摇杆、扳机和按键信号。",
-      "在 Y700 五代上打开无线调试，点「本机启动」完成配对。启动后可关闭调试。默认休眠会暂停两个 USB 口。只想自动关灯时，开启待机自动关灯，再到「休眠与连接」选择「仅关灯，保持 USB 连接」。"
+      "灯光、摇杆、按键和震动需点「应用设置」并确认。到「震动与配置」保存多套游戏设置，点配置名查看差异并切换。可在「手柄测试」检查输入。",
+      "在 Y700 五代上打开无线调试，点「本机启动」完成配对。启动后可关闭调试。默认休眠会暂停两个 USB 口。只想自动关灯时，开启待机自动关灯，再到「休眠与连接」选择「仅关灯，保持"
+          + " USB 连接」。"
     };
     class Flow {
       int index;
@@ -575,11 +576,19 @@ public abstract class LightActivity extends Activity {
 
   @Override
   public boolean dispatchKeyEvent(KeyEvent e) {
+    if (deck != null && deck.vibration != null && deck.vibration.key(e)) return true;
     return (deck != null && deck.testing() && deck.test.key(e)) || super.dispatchKeyEvent(e);
   }
 
   @Override
+  public void onWindowFocusChanged(boolean focus) {
+    super.onWindowFocusChanged(focus);
+    if (!focus && deck != null && deck.vibration != null) deck.vibration.stop();
+  }
+
+  @Override
   public boolean dispatchGenericMotionEvent(MotionEvent e) {
+    if (deck != null && deck.vibration != null) deck.vibration.motion(e);
     return (deck != null && deck.testing() && deck.test.motion(e))
         || super.dispatchGenericMotionEvent(e);
   }

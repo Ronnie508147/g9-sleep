@@ -1,17 +1,19 @@
 # G9 Sleep · G9 手柄助手
 
-给 **联想拯救者 G9 2026** 用的非官方安卓工具。可以关掉 Home 灯、为左右灯带分别配色、调摇杆和扳机、改背键，再用手柄测试页检查结果。在 Y700 五代上，还能让 Home 灯随平板熄屏关闭，亮屏时恢复。
+给 **联想拯救者 G9 2026（Lenovo Legion G9 Controller）** 用的非官方安卓工具。可以调灯光、握把震动、摇杆、扳机和背键，按游戏保存多套配置。在 Y700 五代上，还能让 Home 灯随平板熄屏关闭，亮屏时恢复。
 
-**[下载基础版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.7.0/G9-basic-1.7.0.apk)**　·　**[下载进阶版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.7.0/G9-advanced-1.7.0.apk)**　·　[1.7.0 更新说明](https://github.com/Ronnie508147/g9-sleep/releases/tag/v1.7.0)　·　[校验值](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.7.0/SHA256SUMS.txt)
+**[下载基础版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.8.1/G9-basic-1.8.1.apk)**　·　**[下载进阶版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.8.1/G9-advanced-1.8.1.apk)**　·　[1.8.1 更新说明](https://github.com/Ronnie508147/g9-sleep/releases/tag/v1.8.1)　·　[校验值](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.8.1/SHA256SUMS.txt)
 
 ## 装哪个版本
 
-**只装一个就够了。** 进阶版包含全部基础功能。已有 1.6.1 的用户请下载原来使用的版本覆盖安装。进阶版升级前请先亮屏，确认手柄已恢复，再点「结束服务」。升级后如需自动休眠，请重新启动服务。两版的本地备份互相独立。
+**只装一个就够了。** 进阶版包含全部基础功能。升级时下载与原来相同的版本覆盖安装，无需卸载。进阶版升级前请先亮屏，确认手柄已恢复，再点「结束服务」。升级后如需自动休眠，请重新启动服务。两版的配置和备份各自独立，卸载会清除本机数据。
 
-| 1.7.0 | [基础版 · G9 灯光助手](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.7.0/G9-basic-1.7.0.apk) | [进阶版 · G9 手柄助手](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.7.0/G9-advanced-1.7.0.apk) |
+| 1.8.1 | [基础版 · G9 灯光助手](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.8.1/G9-basic-1.8.1.apk) | [进阶版 · G9 手柄助手](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.8.1/G9-advanced-1.8.1.apk) |
 | --- | --- | --- |
 | Home 颜色、亮度、熄灯和左右灯带 | 支持 | 支持 |
 | 摇杆死区、扳机行程、四个背键、ABXY 布局 | 支持 | 支持 |
+| 左右握把震动强度、三种点按测试、LT / RT 持续测试 | 支持 | 支持 |
+| 保存和切换多套配置（每套 13 项） | 支持 | 支持 |
 | 模式显示、手柄测试、12 项配置备份和恢复 | 支持 | 支持 |
 | 重连时静默处理 USB 弹窗 | — | 可选，需设置系统默认应用 |
 | 自动休眠、待机自动关灯 | — | Y700 五代，可选保持 USB 连接 |
@@ -25,9 +27,17 @@
 
 ![进阶版设备概览，左侧调节 Home 灯，右侧选择熄屏延迟和自动关灯](docs/advanced.png)
 
+## 震动与配置
+
+打开「震动与配置」，点 **左侧测试、右侧测试、双侧测试**，每次约 1 秒。也可以按住 LT 测左握把、RT 测右握把，两边一起按就一起震，松开即停。连续测试最长 15 秒。
+
+![1.8.1 震动与配置，左侧保存配置，右侧分档调节和测试握把震动](docs/profiles.png)
+
+想给不同游戏保留不同手感，可以先点「保存为新配置」，把当前设置存为「日常」。再调整左右震动、摇杆或背键，**先应用设置，再另存**为「赛车」。下次点配置名，核对差异后确认切换。配置保存在本机，需要手动切换。[查看详细步骤和备份区别](docs/PROFILES.md)
+
 ## 调整手柄
 
-进入设置页后先预览，点「应用设置」并确认才会写入当前项。建议先在右上角点「备份」。**概览页的亮度滑杆松手即写入**。下图来自 1.7.0 进阶版实机，两版共用这些设置和测试页。
+进入设置页后先预览，点「应用设置」并确认才会写入当前项。要同时备份震动，请用「保存为新配置」。右上角「备份」沿用旧版 12 项，不含震动。**概览页的亮度滑杆松手即写入**。下图来自 1.8.1 进阶版实机，两版共用这些设置和测试页。
 
 | [左右灯带与 Home](docs/GUIDE.md#灯光管理) | [摇杆与扳机](docs/GUIDE.md#摇杆与扳机) |
 | --- | --- |

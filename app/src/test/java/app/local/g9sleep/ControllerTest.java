@@ -25,6 +25,63 @@ public class ControllerTest implements Controller.Wire {
     packets.add(frame(fields));
   }
 
+  private byte[] motors(int write, int left, int right) {
+    return frame(0x25, 1, 13, write, left, 1, 2, 3, right, 4, 5, 6);
+  }
+
+  @Test
+  public void gripsPreserveOtherFieldsAndVerify() throws Exception {
+    packets.add(motors(0, 75, 50));
+    packets.add(motors(1, 25, 50));
+    packets.add(motors(0, 25, 50));
+    assertArrayEquals(new int[] {25, 50}, pad.apply(GRIPS, new int[] {75, 50}, new int[] {25, 50}));
+    assertArrayEquals(new byte[] {37, 1, 13, 0, 0, 0, 0, 0, 0, 0, 0, 0, 51}, sent.get(0));
+    assertArrayEquals(motors(1, 25, 50), sent.get(1));
+    assertArrayEquals(sent.get(0), sent.get(2));
+    assertTrue(readRequest(sent.get(0)));
+    assertFalse(readRequest(sent.get(1)));
+    assertFalse(readRequest(motors(0, 0, 0)));
+  }
+
+  @Test
+  public void gripsRejectInvalidOrStaleLevelsBeforeWriting() throws Exception {
+    assertTrue(valid(GRIPS, new int[] {0, 100}));
+    assertFalse(valid(GRIPS, new int[] {100, 101}));
+    assertFalse(valid(GRIPS, new int[] {0}));
+    packets.add(motors(0, 50, 25));
+    assertThrows(IOException.class, () -> pad.apply(GRIPS, new int[] {50, 50}, new int[] {25, 25}));
+    assertEquals(1, sent.size());
+    assertTrue(readRequest(sent.get(0)));
+  }
+
+  @Test
+  public void gripReadRequiresCorrectChecksumAndLevels() {
+    byte[] bad = motors(0, 0, 100);
+    bad[12]++;
+    packets.add(bad);
+    packets.add(motors(1, 0, 100));
+    packets.add(motors(0, 150, 0));
+    assertThrows(IOException.class, () -> pad.read(GRIPS));
+    assertTrue(sent.stream().allMatch(Controller::readRequest));
+  }
+
+  @Test
+  public void gripWriteIsNotRepeatedOnMissingAck() {
+    packets.add(motors(0, 75, 50));
+    assertThrows(IOException.class, () -> pad.apply(GRIPS, new int[] {75, 50}, new int[] {0, 0}));
+    assertEquals(2, sent.size());
+    assertArrayEquals(motors(1, 0, 0), sent.get(1));
+  }
+
+  @Test
+  public void gripEchoAloneIsNotSuccess() {
+    packets.add(motors(0, 75, 50));
+    packets.add(motors(1, 0, 0));
+    packets.add(motors(0, 0, 50));
+    assertThrows(IOException.class, () -> pad.apply(GRIPS, new int[] {75, 50}, new int[] {0, 0}));
+    assertEquals(3, sent.size());
+  }
+
   private void strip(int n, int h, int s, int b, int effect, int speed, int rainbow) {
     reply(5, 12, 12, 0, n, h, s, b, effect, speed, rainbow);
   }

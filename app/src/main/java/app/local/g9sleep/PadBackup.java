@@ -6,13 +6,23 @@ import app.local.g9sleep.Controller.Item;
 import java.io.*;
 import java.util.*;
 
-/** All twelve settings understood by the editor. No macros or system secrets. */
+/** Preserve the 1.7 backup slot. Named profiles also include both grip levels. */
 final class PadBackup {
+  static Set<Item> keys(boolean profile) {
+    EnumSet<Item> keys = EnumSet.allOf(Item.class);
+    if (!profile) keys.remove(GRIPS);
+    return keys;
+  }
+
   static String encode(Map<Item, int[]> values) throws IOException {
-    StringBuilder b = new StringBuilder("g9-v1");
-    for (Item k : Item.values()) {
+    return encode(values, false);
+  }
+
+  static String encode(Map<Item, int[]> values, boolean profile) throws IOException {
+    StringBuilder b = new StringBuilder(profile ? "g9-v2" : "g9-v1");
+    for (Item k : keys(profile)) {
       int[] v = values.get(k);
-      if (!Controller.valid(k, v)) throw new IOException("请先完整读取 12 项配置");
+      if (!Controller.valid(k, v)) throw new IOException(k.title + " 未能读取，请先刷新");
       b.append("|").append(k.name());
       for (int n : v) b.append(",").append(n);
     }
@@ -24,14 +34,16 @@ final class PadBackup {
     try {
       if (data == null || data.length() > 1024) throw new IllegalArgumentException();
       String[] rows = data.split("[|]", -1);
-      if (!"g9-v1".equals(rows[0]) || rows.length != Item.values().length + 1)
+      boolean profile = "g9-v2".equals(rows[0]);
+      Set<Item> required = keys(profile);
+      if ((!profile && !"g9-v1".equals(rows[0])) || rows.length != required.size() + 1)
         throw new IllegalArgumentException();
       for (int i = 1; i < rows.length; i++) {
         String[] parts = rows[i].split(",", -1);
         Item key = Item.valueOf(parts[0]);
         int[] v = new int[parts.length - 1];
         for (int j = 0; j < v.length; j++) v[j] = Integer.parseInt(parts[j + 1]);
-        if (!Controller.valid(key, v) || result.put(key, v) != null)
+        if (!required.contains(key) || !Controller.valid(key, v) || result.put(key, v) != null)
           throw new IllegalArgumentException();
       }
     } catch (RuntimeException e) {
@@ -41,10 +53,11 @@ final class PadBackup {
   }
 
   static List<Item> changes(Map<Item, int[]> now, Map<Item, int[]> to) throws IOException {
-    encode(now);
-    encode(to);
+    boolean profile = to.containsKey(GRIPS);
+    encode(now, profile);
+    encode(to, profile);
     List<Item> result = new ArrayList<>();
-    for (Item k : Item.values()) {
+    for (Item k : keys(profile)) {
       if (Arrays.equals(now.get(k), to.get(k))) continue;
       if (k == HOME && to.get(k)[2] <= 1) throw new IOException("备份中 Home 的 0% 和 1% 无法区分，请单独调整");
       if (k.strip() && to.get(LEFT)[3] != to.get(RIGHT)[3])
@@ -58,7 +71,7 @@ final class PadBackup {
       Controller pad, Map<Item, int[]> before, Map<Item, int[]> to, Runnable markManual)
       throws Exception {
     List<Item> keys = changes(before, to);
-    for (Item k : Item.values())
+    for (Item k : keys(to.containsKey(GRIPS)))
       if (!Arrays.equals(before.get(k), pad.read(k)))
         throw new IOException(k.title + " 已变化，请刷新后重试");
     for (Item k : keys) {
@@ -73,7 +86,7 @@ final class PadBackup {
       if (k == HOME) markManual.run();
       pad.apply(k, expected, to.get(k));
     }
-    for (Item k : Item.values())
+    for (Item k : keys(to.containsKey(GRIPS)))
       if (!Controller.matches(k, to.get(k), pad.read(k)))
         throw new IOException(k.title + " 回读有差异，请核对实际配置");
   }

@@ -19,7 +19,7 @@ final class SettingsPanel {
   private final Item[] selected = {null, HOME, LS, L4};
   private final LightActivity a;
   private final Deck deck;
-  private final UsbDevice device;
+  final UsbDevice device;
   private final Map<Item, int[]> values = new EnumMap<>(Item.class),
       original = new EnumMap<>(Item.class),
       drafts = new EnumMap<>(Item.class);
@@ -133,16 +133,29 @@ final class SettingsPanel {
     menu.show();
   }
 
-  private String detail(Item key, int[] v) {
-    return (key == HOME || key.strip()) ? Arrays.toString(v) : summary(key, v);
+  String detail(Item key, int[] v) {
+    String label = summary(key, v);
+    if (key.strip() && v[3] == 255) return label;
+    if (key == HOME || (key.strip() && v[3] != 4))
+      label += "  H " + Math.round(v[0] * 360f / 255) + "°  S " + v[1] + "%";
+    if (key.strip() && (v[3] == 4 || v[3] == 2))
+      label += "  速度 " + Math.round(v[4] * 100f / 255) + "%";
+    return label;
   }
 
   private void batch(Map<Item, int[]> dest) {
+    batch(dest, null);
+  }
+
+  void batch(Map<Item, int[]> dest, String name) {
     if (BuildConfig.READ_ONLY || a.busy || !connected() || deck.panel != this || !deck.editing())
       return;
+    deck.clearVibration();
+    boolean profile = name != null;
+    String operation = dest == null ? (profile ? "保存配置" : "备份") : (profile ? "切换配置" : "恢复");
     a.busy = true;
     deck.body.removeAllViews();
-    a.txt(deck.body, dest == null ? "正在备份 12 项配置…" : "正在核对并恢复，请保持连接…", 16, a.green, true, 14);
+    a.txt(deck.body, "正在" + operation + "，请保持连接…", 16, a.green, true, 14);
     a.worker.execute(
         () -> {
           String result;
@@ -155,8 +168,13 @@ final class SettingsPanel {
                   Controller c = lamp.controller(() -> a.active && connected());
                   if (dest == null) {
                     Map<Item, int[]> all = new EnumMap<>(Item.class);
-                    for (Item k : Item.values()) all.put(k, c.read(k));
-                    if (!a.getSharedPreferences("controllerBackup", 0)
+                    for (Item k : PadBackup.keys(profile)) all.put(k, c.read(k));
+                    if (profile) {
+                      if (!a.getSharedPreferences("padProfiles", 0)
+                          .edit()
+                          .putString(name, PadBackup.encode(all, true))
+                          .commit()) throw new IOException("配置保存失败");
+                    } else if (!a.getSharedPreferences("controllerBackup", 0)
                         .edit()
                         .putString("data", PadBackup.encode(all))
                         .putLong("time", System.currentTimeMillis())
@@ -164,9 +182,12 @@ final class SettingsPanel {
                   } else PadBackup.restore(c, values, dest, () -> Lamp.manualChange(a));
                   return null;
                 });
-            result = dest == null ? "已保存 12 项配置" : "已恢复并核对 12 项配置";
+            result =
+                profile
+                    ? (dest == null ? "已保存「" : "已切换并核对「") + name + "」"
+                    : dest == null ? "已保存 12 项配置" : "已恢复并核对 12 项配置";
           } catch (Exception e) {
-            result = (dest == null ? "备份失败 · " : "恢复未完成，可能部分生效 · ") + e.getMessage();
+            result = operation + (dest == null ? "失败 · " : "未完成，可能部分生效 · ") + e.getMessage();
           }
           final String message = result;
           a.h.post(
@@ -182,6 +203,7 @@ final class SettingsPanel {
   void transfer(Item item, int[] target) {
     boolean overview = deck.page == 0 && item == null && !a.advanced();
     if (a.busy || (!overview && !deck.editing()) || deck.panel != this) return;
+    deck.clearVibration();
     a.busy = true;
     if (overview) a.light.setText("正在读取手柄配置…");
     deck.body.removeAllViews();
@@ -281,6 +303,7 @@ final class SettingsPanel {
   }
 
   static String summary(Item item, int[] v) {
+    if (item == GRIPS) return "左 " + v[0] + "%  右 " + v[1] + "%";
     if (item.back()) return NAMES[indexOf(KEYS, v[0])];
     if (item == LAYOUT) return v[0] == 16 ? "标准布局" : "AB / XY 互换";
     if (item.zone()) return v[0] + "% – " + v[1] + "%";
@@ -307,35 +330,42 @@ final class SettingsPanel {
 
   void draw() {
     if (!deck.editing()) return;
+    deck.clearVibration();
     deck.body.removeAllViews();
     labels.clear();
     dots.clear();
     scene = null;
     graph = null;
-    Item current = selected[deck.page];
+    boolean profiles = deck.page == Deck.PROFILES;
+    Item current = profiles ? GRIPS : selected[deck.page];
     LinearLayout[] cols = deck.columns(deck.body);
     LinearLayout left = cols[0], right = cols[1];
-    String title =
-        switch (deck.page) {
-          case 1 -> "灯区预览";
-          case 2 -> "响应曲线";
-          default -> "按键分配";
-        };
-    a.heading(left, Deck.ICONS[deck.page], title);
-    if (deck.page == 1) {
-      scene = new NightScene(a, false);
-      left.addView(scene, new LinearLayout.LayoutParams(-1, dp(148)));
-      a.top(scene, 11);
-    } else if (deck.page == 2) {
-      graph = new ResponsePlot(a);
-      left.addView(graph, new LinearLayout.LayoutParams(-1, dp(145)));
-      a.top(graph, 8);
-    } else a.txt(left, "选择一个背键，或切换 ABXY 布局。", 14, a.muted, false, 5);
-    for (Item item : GROUPS[deck.page]) selector(left, item, current == item);
-    if (deck.page == 3) {
-      Button check = a.btn(a.box(left, true), "打开手柄测试", v -> deck.go(4));
-      a.fill(check, a.chip, a.green);
-      a.adorn(check, R.drawable.ic_gamepad, a.green, 19);
+    if (profiles) {
+      if (BuildConfig.READ_ONLY) a.txt(left, "只读测试版", 16, a.white, true, 0);
+      else new ProfilePanel(this, a, values).show(left);
+    } else {
+      String title =
+          switch (deck.page) {
+            case 1 -> "灯区预览";
+            case 2 -> "响应曲线";
+            default -> "按键分配";
+          };
+      a.heading(left, Deck.ICONS[deck.page], title);
+      if (deck.page == 1) {
+        scene = new NightScene(a, false);
+        left.addView(scene, new LinearLayout.LayoutParams(-1, dp(148)));
+        a.top(scene, 11);
+      } else if (deck.page == 2) {
+        graph = new ResponsePlot(a);
+        left.addView(graph, new LinearLayout.LayoutParams(-1, dp(145)));
+        a.top(graph, 8);
+      } else a.txt(left, "选择一个背键，或切换 ABXY 布局。", 14, a.muted, false, 5);
+      for (Item item : GROUPS[deck.page]) selector(left, item, current == item);
+      if (deck.page == 3) {
+        Button check = a.btn(a.box(left, true), "打开手柄测试", v -> deck.go(4));
+        a.fill(check, a.chip, a.green);
+        a.adorn(check, R.drawable.ic_gamepad, a.green, 19);
+      }
     }
     int[] v = values.get(current);
     if (v == null || current.strip() && (!values.containsKey(LEFT) || !values.containsKey(RIGHT))) {
@@ -356,9 +386,11 @@ final class SettingsPanel {
     }
     preview();
     String foot =
-        deck.page == 1
-            ? "左右颜色可分开设置，灯效可能联动。预览颜色以实物为准。"
-            : deck.page == 2 ? "曲线为响应区间示意。可在手柄测试查看安卓收到的实际输入。" : "映射保存在手柄中。带有宏的背键会受到保护。";
+        profiles
+            ? "两侧握把可单独设置。配置保存在本机，不含宏、休眠设置和配对信息。"
+            : deck.page == 1
+                ? "左右颜色可分开设置，灯效可能联动。预览颜色以实物为准。"
+                : deck.page == 2 ? "曲线为响应区间示意。可在手柄测试查看安卓收到的实际输入。" : "映射保存在手柄中。带有宏的背键会受到保护。";
     TextView hint =
         a.txt(
             deck.body,
