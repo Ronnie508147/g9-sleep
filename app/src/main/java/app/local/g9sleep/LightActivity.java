@@ -94,6 +94,10 @@ public abstract class LightActivity extends Activity {
 
   void shortcuts(LinearLayout parent) {}
 
+  void mouse(LinearLayout parent) {}
+
+  void beforePadTest() {}
+
   void sheet(LinearLayout layout) {
     ScrollView scroll = new ScrollView(this);
     scroll.addView(layout);

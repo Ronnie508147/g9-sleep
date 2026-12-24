@@ -53,17 +53,26 @@ public final class NavigationGuard extends Service {
             ID,
             new Intent(this, NavigationGuard.class).setAction("stop"),
             PendingIntent.FLAG_IMMUTABLE);
-    return new Notification.Builder(this, CHANNEL)
-        .setContentTitle("G9 手柄助手 · 返回与桌面")
-        .setContentText(message)
-        .setSmallIcon(R.drawable.ic_navigation)
-        .setLocalOnly(true)
-        .setOngoing(true)
-        .setOnlyAlertOnce(true)
-        .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-        .setContentIntent(open)
-        .addAction(new Notification.Action.Builder(null, "结束后台保护", stop).build())
-        .build();
+    Notification.Builder builder =
+        new Notification.Builder(this, CHANNEL)
+            .setContentTitle("G9 手柄助手 · 返回与桌面")
+            .setContentText(message)
+            .setSmallIcon(R.drawable.ic_navigation)
+            .setLocalOnly(true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+            .setContentIntent(open);
+    if (PadNavigation.mouseRunning()) {
+      PendingIntent close =
+          PendingIntent.getService(
+              this,
+              ID,
+              new Intent(this, NavigationGuard.class).setAction("closeMouse"),
+              PendingIntent.FLAG_IMMUTABLE);
+      builder.addAction(new Notification.Action.Builder(null, "关闭鼠标", close).build());
+    }
+    return builder.addAction(new Notification.Action.Builder(null, "结束后台保护", stop).build()).build();
   }
 
   private void update() {
@@ -75,7 +84,9 @@ public final class NavigationGuard extends Service {
     String message =
         PadNavigation.oldEnabled(this)
             ? "快捷键已暂停，请关闭旧返回助手"
-            : !PadNavigation.connected() ? "按键服务未连接，点此查看恢复方法" : "按键服务已连接，点此调整快捷键";
+            : !PadNavigation.connected()
+                ? "按键服务未连接，点此查看恢复方法"
+                : PadNavigation.mouseRunning() ? "手柄鼠标已开启 · A 点击，B 返回" : "按键服务已连接，点此调整快捷键";
     if (!message.equals(last)) {
       try {
         startForeground(ID, notification(message));
@@ -89,6 +100,7 @@ public final class NavigationGuard extends Service {
 
   @Override
   public int onStartCommand(Intent intent, int flags, int startId) {
+    if (intent != null && "closeMouse".equals(intent.getAction())) PadNavigation.stopMouse();
     if ((intent != null && "stop".equals(intent.getAction()))
         || !PadNavigation.wanted(this)
         || !PadNavigation.authorized(this)) {

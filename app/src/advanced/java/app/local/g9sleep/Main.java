@@ -11,7 +11,19 @@ public final class Main extends LightActivity {
   private static java.lang.ref.WeakReference<Main> resumed =
       new java.lang.ref.WeakReference<>(null);
   private NavigationPanel navigation;
+  private MousePanel mousePanel;
   private TextView navigationWarning;
+
+  // Called on the main thread by the accessibility service, including hardware shortcuts.
+  static void mouseModeChanged() {
+    Main m = resumed.get();
+    if (m != null) m.navigationStatus();
+  }
+
+  static MousePanel activeMousePanel() {
+    Main m = resumed.get();
+    return m != null && m.deck.page == Deck.MOUSE && m.hasWindowFocus() ? m.mousePanel : null;
+  }
 
   static boolean testingPad() {
     Main m = resumed.get();
@@ -23,7 +35,19 @@ public final class Main extends LightActivity {
     navigation = new NavigationPanel(this, parent);
   }
 
+  @Override
+  void mouse(LinearLayout parent) {
+    mousePanel = new MousePanel(this, parent);
+  }
+
+  @Override
+  void beforePadTest() {
+    PadNavigation.stopMouse();
+  }
+
   private void navigationStatus() {
+    if (deck.page == Deck.MOUSE && mousePanel != null) mousePanel.refresh();
+    else mousePanel = null;
     if (deck.page == Deck.SHORTCUTS && navigation != null) navigation.refresh();
     else navigation = null;
     boolean warn =
@@ -169,7 +193,7 @@ public final class Main extends LightActivity {
                   })
               .show();
         });
-    navigationWarning = txt(root, "返回与桌面未生效，点此检查按键服务  ›", 14, amber, true, 8);
+    navigationWarning = txt(root, "手柄快捷键未生效，点此检查按键服务  ›", 14, amber, true, 8);
     navigationWarning.setOnClickListener(v -> deck.go(Deck.SHORTCUTS));
     navigationWarning.setVisibility(View.GONE);
     tip = txt(root, "", 14, amber, false, 4);
@@ -421,13 +445,17 @@ public final class Main extends LightActivity {
   public void onResume() {
     super.onResume();
     resumed = new java.lang.ref.WeakReference<>(this);
+    if (deck.testing()) beforePadTest();
     signal(Bridge.endpoint == null || !Bridge.endpoint.isBinderAlive());
     poll.run();
   }
 
   @Override
   public void onPause() {
-    if (resumed.get() == this) resumed.clear();
+    if (resumed.get() == this) {
+      PadNavigation.cancelSpeedEdit();
+      resumed.clear();
+    }
     h.removeCallbacks(poll);
     signal(false);
     super.onPause();

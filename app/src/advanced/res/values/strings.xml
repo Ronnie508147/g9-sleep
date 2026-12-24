@@ -1,6 +1,7 @@
 <resources>
+    <string name="mouse_speed">移动速度  ·  %1$d%%</string>
     <string name="navigation_name">G9 手柄助手 · 返回与桌面</string>
-    <string name="navigation_description">仅处理已选择的手柄快捷键，用于返回上一级或回到桌面。不读取屏幕内容，不保存按键记录。请先关闭其他手柄返回助手，避免重复触发。</string>
+    <string name="navigation_description">可用手柄返回、回桌面。仅在手柄鼠标运行时接管摇杆并模拟触屏点击和滚动。不读取屏幕内容，不保存按键记录。请先关闭其他手柄返回助手，避免重复触发。</string>
     <string name="keep_usb">仅关灯，保持 USB 连接</string>
     <string name="quiet_name">G9 静默连接</string>
     <string name="quiet_label">静默连接</string>

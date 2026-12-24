@@ -5,6 +5,7 @@ import static app.local.g9sleep.Controller.Item.*;
 import android.content.*;
 import android.graphics.*;
 import android.hardware.usb.*;
+import android.net.Uri;
 import android.view.*;
 import android.widget.*;
 import android.window.OnBackInvokedCallback;
@@ -12,8 +13,8 @@ import android.window.OnBackInvokedDispatcher;
 
 /** One navigation surface for the dashboard, editors and live diagnostics. */
 final class Deck {
-  static final int PROFILES = 5, SHORTCUTS = 6;
-  static final String[] NAMES = {"设备概览", "灯光管理", "摇杆与扳机", "按键映射", "手柄测试", "震动与配置", "返回与桌面"};
+  static final int PROFILES = 5, SHORTCUTS = 6, MOUSE = 7;
+  static final String[] NAMES = {"设备概览", "灯光管理", "摇杆与扳机", "按键映射", "手柄测试", "震动与配置", "返回与桌面", "手柄鼠标"};
   static final int[] ICONS = {
     R.drawable.ic_home,
     R.drawable.ic_sun,
@@ -21,7 +22,8 @@ final class Deck {
     R.drawable.ic_map,
     R.drawable.ic_gamepad,
     R.drawable.ic_vibration,
-    R.drawable.ic_navigation
+    R.drawable.ic_navigation,
+    R.drawable.ic_mouse
   };
   final LightActivity a;
   final LinearLayout shell, side, main, home, body;
@@ -40,7 +42,7 @@ final class Deck {
   }
 
   SettingsPanel panel;
-  private boolean selectTrigger;
+  private boolean selectTrigger, compactRail;
   boolean wide, registered, readOnResume;
   int page;
   private String modeLabel = "";
@@ -104,14 +106,18 @@ final class Deck {
           shell.setPadding(x.left, x.top, x.right, x.bottom);
           return ins;
         });
-    shell.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> resize(r - l));
-    resize(a.getWindowManager().getCurrentWindowMetrics().getBounds().width());
+    shell.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> resize(r - l, b - t));
+    Rect bounds = a.getWindowManager().getCurrentWindowMetrics().getBounds();
+    resize(bounds.width(), bounds.height());
     a.setContentView(shell);
   }
 
-  private void resize(int w) {
+  private void resize(int w, int h) {
     boolean landscape = w >= dp(940);
-    if (nav[0] != null && wide == landscape) return;
+    // Keep the footer visible on landscape tablets without reducing tap targets below 48 dp.
+    boolean compact = landscape && a.advanced() && h < dp(760);
+    if (nav[0] != null && wide == landscape && compactRail == compact) return;
+    compactRail = compact;
     wide = landscape;
     shell.setOrientation(wide ? LinearLayout.HORIZONTAL : LinearLayout.VERTICAL);
     a.size(rail, wide ? dp(186) : -1, wide ? -1 : -2);
@@ -119,7 +125,11 @@ final class Deck {
     int margin = dp(wide ? 22 : 14);
     main.setPadding(margin, dp(5), margin, dp(10));
     side.removeAllViews();
-    side.setPadding(dp(wide ? 14 : 6), dp(wide ? 18 : 5), dp(wide ? 14 : 6), dp(wide ? 12 : 5));
+    side.setPadding(
+        dp(wide ? 14 : 6),
+        dp(compactRail ? 8 : wide ? 18 : 5),
+        dp(wide ? 14 : 6),
+        dp(compactRail ? 6 : wide ? 12 : 5));
     if (wide) {
       LinearLayout logo = a.box(side, true);
       logo.setGravity(Gravity.CENTER_VERTICAL);
@@ -136,34 +146,52 @@ final class Deck {
               ? "只读测试"
               : BuildConfig.DESIGN_PREVIEW
                   ? BuildConfig.VERSION_NAME + "  预览版"
-                  : BuildConfig.VERSION_NAME + (a.advanced() ? "  进阶版" : "  基础版"),
+                  : compactRail
+                      ? BuildConfig.VERSION_NAME
+                      : BuildConfig.VERSION_NAME + (a.advanced() ? "  进阶版" : "  基础版"),
           12,
           a.muted,
           false,
           2);
       a.rule(side);
+      if (compactRail) a.top(side.getChildAt(side.getChildCount() - 1), 9);
     }
     LinearLayout n = a.box(side, !wide);
-    a.top(n, wide ? 14 : 0);
+    a.top(n, compactRail ? 8 : wide ? 14 : 0);
     for (int i : new int[] {0, 1, 2, 3, PROFILES, 4}) {
       final int k = i;
       nav[i] = entry(n, NAMES[i], ICONS[i], v -> go(k));
     }
-    if (a.advanced())
+    if (a.advanced()) {
       nav[SHORTCUTS] = entry(n, NAMES[SHORTCUTS], ICONS[SHORTCUTS], v -> go(SHORTCUTS));
+      if (wide) nav[MOUSE] = entry(n, NAMES[MOUSE], ICONS[MOUSE], v -> go(MOUSE));
+    }
     if (wide) side.addView(new Space(a), new LinearLayout.LayoutParams(-1, 0, 1));
     LinearLayout links = a.box(side, !wide);
+    if (!wide && a.advanced())
+      nav[MOUSE] = entry(links, NAMES[MOUSE], ICONS[MOUSE], v -> go(MOUSE));
     if (BuildConfig.DESIGN_PREVIEW) entry(links, "智能休眠", R.drawable.ic_moon, v -> sleepApp());
     if (a.advanced()) entry(links, "休眠与连接", R.drawable.ic_gear, v -> a.options());
     entry(links, "使用指南", R.drawable.ic_guide, v -> a.guide(0));
+    Button support = entry(links, "支持作者", R.drawable.ic_support, v -> supportAuthor());
+    support.setContentDescription("支持作者，打开 B 站个人主页，充电自愿，所有功能免费");
+    support.setTooltipText("前往 B 站主页 · 自愿充电，所有功能免费");
+    if (wide) {
+      support.setCompoundDrawables(
+          a.icon(R.drawable.ic_support, 0xffffa4bd, 20),
+          null,
+          a.icon(R.drawable.ic_external, a.muted, 16),
+          null);
+      support.setPadding(dp(14), 0, dp(12), 0);
+    }
     style();
   }
 
   private Button entry(LinearLayout parent, String title, int icon, View.OnClickListener listener) {
     Button b = a.btn(parent, title, listener);
     if (wide) {
-      a.size(b, -1, dp(50));
-      a.top(b, 5);
+      a.size(b, -1, dp(compactRail ? 48 : 50));
+      a.top(b, compactRail ? 1 : 5);
       b.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
       b.setPadding(dp(14), 0, dp(4), 0);
       a.adorn(b, icon, a.muted, 20);
@@ -178,8 +206,10 @@ final class Deck {
             case "按键映射" -> "映射";
             case "手柄测试" -> "测试";
             case "返回与桌面" -> "返回";
+            case "手柄鼠标" -> "鼠标";
             case "震动与配置" -> "震动";
             case "使用指南" -> "指南";
+            case "支持作者" -> "支持作者";
             case "休眠与连接" -> "设置";
             case "智能休眠" -> "休眠";
             default -> "灯光";
@@ -193,6 +223,28 @@ final class Deck {
     }
     a.fill(b, Color.TRANSPARENT, a.muted);
     return b;
+  }
+
+  private static final String AUTHOR_UID = "185577546";
+
+  private void supportAuthor() {
+    // Only open a public profile after a click. No payment URL or account data.
+    if (openProfile("bilibili://space/" + AUTHOR_UID, "tv.danmaku.bili")) return;
+    if (openProfile("bilibili://space/" + AUTHOR_UID, "tv.danmaku.bilibilihd")) return;
+    if (!openProfile("https://space.bilibili.com/" + AUTHOR_UID, null)) {
+      Toast.makeText(a, "无法打开主页，请在 B 站搜索 UID " + AUTHOR_UID, Toast.LENGTH_LONG).show();
+    }
+  }
+
+  private boolean openProfile(String url, String app) {
+    try {
+      Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+      if (app != null) intent.setPackage(app);
+      a.startActivity(intent);
+      return true;
+    } catch (ActivityNotFoundException | SecurityException unavailable) {
+      return false;
+    }
   }
 
   void sleepApp() {
@@ -284,7 +336,7 @@ final class Deck {
     }
     heading.setText(NAMES[page]);
     backup.setVisibility(editing() && !BuildConfig.READ_ONLY ? View.VISIBLE : View.GONE);
-    reload.setVisibility(page == 0 || page == SHORTCUTS ? View.GONE : View.VISIBLE);
+    reload.setVisibility(page == 0 || page >= SHORTCUTS ? View.GONE : View.VISIBLE);
     reload.setText(page == 4 ? "重置" : "刷新");
     a.adorn(reload, R.drawable.ic_refresh, a.white, 16);
     mode.setVisibility(
@@ -319,7 +371,7 @@ final class Deck {
   }
 
   void go(int next) {
-    if (a.busy || a.pending >= 0 || page == next || (next == SHORTCUTS && !a.advanced())) return;
+    if (a.busy || a.pending >= 0 || page == next || (next >= SHORTCUTS && !a.advanced())) return;
     clearVibration();
     if (test != null) {
       test.stop();
@@ -347,11 +399,16 @@ final class Deck {
       a.mode();
       return;
     }
+    if (page == MOUSE) {
+      a.mouse(body);
+      return;
+    }
     if (page == SHORTCUTS) {
       a.shortcuts(body);
       return;
     }
     if (page == 4) {
+      a.beforePadTest();
       test = new PadTest(a, body);
       test.start();
       return;

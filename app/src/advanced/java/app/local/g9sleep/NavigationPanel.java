@@ -62,7 +62,7 @@ final class NavigationPanel {
             "打开无障碍设置",
             v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
     a.fill(settings, a.mint, a.bg);
-    a.txt(right, "只处理指定手柄按键，不读取屏幕内容，不保存按键记录。无需启动休眠服务。", 13, a.muted, false, 12);
+    a.txt(right, "与「手柄鼠标」共用服务。鼠标运行时会接管摇杆并模拟触摸。不读取屏幕内容，无需启动休眠服务。", 13, a.muted, false, 12);
     a.rule(right);
     a.txt(right, "为减少快捷键失效，请开启「后台保护」，同时在最近任务中给「G9 手柄助手」加锁。", 14, a.amber, true, 12);
     guard = toggle(right, "后台保护");
@@ -135,11 +135,11 @@ final class NavigationPanel {
     state.setTextColor(!on ? a.muted : old || !ready ? a.amber : a.green);
     help.setText(
         !on
-            ? "选一个返回键或开启双击标志键，再到系统设置启用服务。"
+            ? "选择返回键、桌面或鼠标组合键，再到系统设置启用服务。"
             : old
                 ? "请先关闭「G9返回助手」，再开启「G9 手柄助手 · 返回与桌面」，避免重复返回。"
                 : ready
-                    ? "系统已连接按键服务。可在左侧随时关闭快捷键。"
+                    ? "系统已连接按键服务。鼠标和组合键请在「手柄鼠标」页调整。"
                     : granted ? "请将「G9 手柄助手 · 返回与桌面」关闭后再开启。" : "请在无障碍设置中开启「G9 手柄助手 · 返回与桌面」。");
     settings.setText(on && granted && !ready && !old ? "前往重新开启" : "打开无障碍设置");
     guard.setChecked(NavigationGuard.active());
