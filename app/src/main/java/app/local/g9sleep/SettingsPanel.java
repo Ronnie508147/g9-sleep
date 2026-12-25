@@ -23,6 +23,7 @@ final class SettingsPanel {
   private final Map<Item, int[]> values = new EnumMap<>(Item.class),
       original = new EnumMap<>(Item.class),
       drafts = new EnumMap<>(Item.class);
+  private final Set<Item> macros = EnumSet.noneOf(Item.class);
   private final Map<Item, String> errors = new EnumMap<>(Item.class);
   private final Map<Item, TextView> labels = new EnumMap<>(Item.class);
   private final Map<Item, View> dots = new EnumMap<>(Item.class);
@@ -244,6 +245,7 @@ final class SettingsPanel {
                   } else {
                     values.clear();
                     errors.clear();
+                    macros.clear();
                     drafts.clear();
                     for (Item key : Item.values()) {
                       if (!connected() || !a.active) throw new IOException("请确认手柄连接并保持前台");
@@ -253,6 +255,7 @@ final class SettingsPanel {
                         values.put(key, v);
                         original.putIfAbsent(key, v.clone());
                       } catch (IOException e) {
+                        if (e instanceof MacroPresent) macros.add(key);
                         errors.put(key, e.getMessage());
                       }
                     }
@@ -368,6 +371,8 @@ final class SettingsPanel {
       }
     }
     int[] v = values.get(current);
+    if (current.back() && (v != null || macros.contains(current)))
+      a.macroButton(left, this, current, v == null ? null : v[0]);
     if (v == null || current.strip() && (!values.containsKey(LEFT) || !values.containsKey(RIGHT))) {
       a.txt(right, current.title, 19, a.white, true, 0);
       a.txt(right, errors.getOrDefault(current, "未能核对两侧灯带，请重新读取"), 15, a.amber, false, 18);
@@ -437,6 +442,7 @@ final class SettingsPanel {
     labels.put(item, value);
     row.setSelected(on);
     row.setFocusable(true);
+    if (deck.page == 1) row.setTag(PadMenu.LIGHT_ZONE);
     row.setOnClickListener(
         v -> {
           if (!on) {
@@ -450,7 +456,7 @@ final class SettingsPanel {
   void preview() {
     for (Item key : labels.keySet()) {
       int[] v = state(key);
-      String text = v == null ? "不可用" : summary(key, v);
+      String text = v == null ? (macros.contains(key) ? "背键宏" : "不可用") : summary(key, v);
       if (!Arrays.equals(v, values.get(key))) text = "•  " + text;
       labels.get(key).setText(text);
       if (dots.containsKey(key)) {

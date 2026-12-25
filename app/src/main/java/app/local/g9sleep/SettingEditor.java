@@ -20,6 +20,8 @@ final class SettingEditor {
   private final Consumer<int[]> save;
   private LinearLayout fields;
   private Button apply, undo;
+  static final Object ACTION = new Object();
+  private final java.util.List<LightControl> lights = new java.util.ArrayList<>();
   private TextView hint, subtitle;
   private int group;
   private boolean linked;
@@ -83,6 +85,10 @@ final class SettingEditor {
             });
     apply = a.btn(actions, "应用设置", v -> confirm(draft.clone()));
     a.fill(apply, a.mint, a.bg);
+    if (item == HOME || item.strip()) {
+      undo.setTag(ACTION);
+      apply.setTag(ACTION);
+    }
     render();
   }
 
@@ -140,6 +146,13 @@ final class SettingEditor {
         });
     undo.setEnabled(changed || !Arrays.equals(backup, draft));
     undo.setAlpha(undo.isEnabled() ? 1f : .5f);
+    for (LightControl c : lights)
+      if (c.editing()) {
+        subtitle.setText("调整中");
+        subtitle.setTextColor(a.green);
+        hint.setText("左右微调，按住连续调整。A 保留预览，B 取消本次调整。");
+        hint.setTextColor(a.green);
+      }
     for (Runnable update : swatches) update.run();
     preview.run();
   }
@@ -158,6 +171,7 @@ final class SettingEditor {
   private void render() {
     fields.removeAllViews();
     swatches.clear();
+    lights.clear();
     if (item == GRIPS) vibration();
     else if (item.zone()) zones();
     else if (item.back()) mapping();
@@ -442,13 +456,35 @@ final class SettingEditor {
     line.addView(slider, new LinearLayout.LayoutParams(0, dp(46), 1));
     int format = high == 255 ? R.string.axis_number : R.string.axis_percent;
     value.setText(a.getString(format, slider.getProgress()));
+    java.util.function.IntConsumer change =
+        n -> {
+          draft[index] = scale ? (n * 255 + 50) / 100 : n;
+          refresh();
+        };
+    if (item == HOME || item.strip()) {
+      LightControl c =
+          new LightControl(
+              low,
+              high,
+              slider::getProgress,
+              () -> draft[index],
+              n -> {
+                slider.setProgress(n, false);
+                change.accept(n);
+              },
+              raw -> {
+                draft[index] = raw;
+                slider.setProgress(scale ? (raw * 100 + 127) / 255 : raw, false);
+              },
+              this::refresh);
+      lights.add(c);
+      slider.setTag(c);
+    }
     slider.setOnSeekBarChangeListener(
         new SeekBar.OnSeekBarChangeListener() {
           public void onProgressChanged(SeekBar b, int n, boolean user) {
             value.setText(a.getString(format, n));
-            if (!user) return;
-            draft[index] = scale ? (n * 255 + 50) / 100 : n;
-            refresh();
+            if (user) change.accept(n);
           }
 
           public void onStartTrackingTouch(SeekBar b) {}

@@ -21,9 +21,10 @@ import android.widget.Toast;
 public final class PadNavigation extends AccessibilityService
     implements InputManager.InputDeviceListener,
         SharedPreferences.OnSharedPreferenceChangeListener {
-  static final String BACK = "back", DESKTOP = "desktop";
+  static final String CHORDS = "navigationChords";
   private static PadNavigation bound;
   private final SparseArray<NavigationKeys> states = new SparseArray<>();
+  private final SparseArray<MacroSignal> pulses = new SparseArray<>();
   private SharedPreferences prefs;
   private PowerManager power;
   private KeyguardManager lock;
@@ -36,7 +37,9 @@ public final class PadNavigation extends AccessibilityService
   private final BroadcastReceiver screen =
       new BroadcastReceiver() {
         public void onReceive(Context c, Intent i) {
+          resetGestures();
           states.clear();
+          pulses.clear();
           buttons.clear();
           leaveMouse();
         }
@@ -76,10 +79,18 @@ public final class PadNavigation extends AccessibilityService
     return enabled(c, new ComponentName(c, PadNavigation.class));
   }
 
+  static NavigationKeys.Prefix prefix(SharedPreferences p) {
+    return NavigationKeys.Prefix.from(p.getInt(NavigationKeys.Prefix.PREF, KEYCODE_BUTTON_L1));
+  }
+
+  static int chords(SharedPreferences p) {
+    return p.getInt(CHORDS, NavigationKeys.legacyDefault(p.getInt("back", 0)));
+  }
+
   static boolean wanted(Context c) {
     SharedPreferences p = preferences(c);
-    return p.getInt(BACK, 0) != 0
-        || p.getBoolean(DESKTOP, false)
+    return p.getInt(MacroSignal.PREF, 0) != 0
+        || chords(p) != 0
         || p.getInt(MouseInput.CHORD, 0) != 0
         || mouseRunning();
   }
@@ -89,8 +100,10 @@ public final class PadNavigation extends AccessibilityService
   }
 
   static void resetGestures() {
-    if (bound != null)
-      for (int i = 0; i < bound.states.size(); i++) bound.states.valueAt(i).cancelDouble();
+    if (bound != null) {
+      bound.pulses.clear();
+      for (int i = 0; i < bound.states.size(); i++) bound.states.valueAt(i).resetGestures();
+    }
   }
 
   static boolean mouseRunning() {
@@ -251,6 +264,7 @@ public final class PadNavigation extends AccessibilityService
         && getServiceInfo() != null
         && getServiceInfo().getMotionEventSources() != 0) capture(false);
     states.clear();
+    pulses.clear();
     conflict = oldEnabled(this);
     bound = this;
     NavigationGuard.refresh();
@@ -259,6 +273,13 @@ public final class PadNavigation extends AccessibilityService
   @Override
   protected boolean onKeyEvent(KeyEvent e) {
     int key = e.getKeyCode();
+    if (bound != this || prefs == null) return false;
+    int leader = prefix(prefs).key;
+    if (key != leader && key != KEYCODE_BUTTON_THUMBL && key != KEYCODE_BUTTON_THUMBR) {
+      NavigationKeys keys = states.get(e.getDeviceId());
+      if (keys != null) keys.interruptSequence();
+    }
+    if (key == KEYCODE_BUTTON_MODE) return handlePulse(e);
     boolean horizontal = key == KEYCODE_DPAD_LEFT || key == KEYCODE_DPAD_RIGHT;
     boolean pointerKey =
         horizontal
@@ -268,12 +289,10 @@ public final class PadNavigation extends AccessibilityService
             || key == KEYCODE_BUTTON_R1
             || key == KEYCODE_BUTTON_X
             || key == KEYCODE_BUTTON_Y;
-    if (!pointerKey
+    if (key != leader
+        && !pointerKey
         && key != KEYCODE_BUTTON_THUMBR
-        && key != KEYCODE_BUTTON_THUMBL
-        && key != KEYCODE_BUTTON_MODE
-        && key != KEYCODE_HOME) return false;
-    if (bound != this) return false;
+        && key != KEYCODE_BUTTON_THUMBL) return false;
     InputDevice device = e.getDevice();
     if (device == null || device.isVirtual() || !device.isExternal()) return false;
     NavigationKeys.Mode mode =
@@ -282,81 +301,167 @@ public final class PadNavigation extends AccessibilityService
     int id = device.getId();
     boolean active = usable();
     if (!active && mouse != null) leaveMouse();
-    if (pointerKey) {
-      if (Build.VERSION.SDK_INT < 34 || !matches(device)) return false;
-      MouseInput input = buttons.get(id);
-      if (input == null) {
-        input = new MouseInput();
-        buttons.put(id, input);
-      }
-      boolean running = mouse != null && mouse.device == id;
-      if (horizontal) {
-        boolean editing = running && mouse.editingSpeed();
-        if (!input.directionKey(key, e.getAction(), e.getRepeatCount(), e.isCanceled(), editing))
-          return false;
-        if (editing)
-          mouse.direction(
-              key == KEYCODE_DPAD_LEFT ? -1 : 1, e.getAction() == ACTION_DOWN && !e.isCanceled());
-        return true;
-      }
-      MouseInput.Action action =
-          input.key(
-              key,
-              e.getAction(),
-              e.getRepeatCount(),
-              e.isCanceled(),
-              active,
-              running,
-              prefs.getInt(MouseInput.CHORD, 0));
-      switch (action) {
-        case PASS:
-          return false;
-        case TOGGLE:
-          toggle(id);
-          break;
-        case PRESS:
-          mouse.press();
-          break;
-        case RELEASE:
-          if (running) mouse.release(e.isCanceled() || !active);
-          break;
-        case BACK:
-          if (!mouse.back()) performGlobalAction(GLOBAL_ACTION_BACK);
-          break;
-        default:
-          break;
-      }
+    // The pointer keeps its own LB shortcut, independent of navigation.
+    if (!pointerKey || key == leader) {
+      boolean consumed = handleNavigation(e, mode, id, active);
+      if (consumed || !pointerKey) return consumed;
+    }
+    if (Build.VERSION.SDK_INT < 34 || !matches(device)) return false;
+    MouseInput input = buttons.get(id);
+    if (input == null) {
+      input = new MouseInput();
+      buttons.put(id, input);
+    }
+    boolean running = mouse != null && mouse.device == id;
+    if (horizontal) {
+      boolean editing = running && mouse.editingSpeed();
+      if (!input.directionKey(key, e.getAction(), e.getRepeatCount(), e.isCanceled(), editing))
+        return false;
+      if (editing)
+        mouse.direction(
+            key == KEYCODE_DPAD_LEFT ? -1 : 1, e.getAction() == ACTION_DOWN && !e.isCanceled());
       return true;
     }
+    MouseInput.Action action =
+        input.key(
+            key,
+            e.getAction(),
+            e.getRepeatCount(),
+            e.isCanceled(),
+            active,
+            running,
+            prefs.getInt(MouseInput.CHORD, 0));
+    switch (action) {
+      case PASS:
+        return false;
+      case TOGGLE:
+        if (leader == KEYCODE_BUTTON_R1 && states.get(id) != null) states.get(id).resetGestures();
+        toggle(id);
+        break;
+      case PRESS:
+        mouse.press();
+        break;
+      case RELEASE:
+        if (running) mouse.release(e.isCanceled() || !active);
+        break;
+      case BACK:
+        if (!mouse.back()) performGlobalAction(GLOBAL_ACTION_BACK);
+        break;
+      default:
+        break;
+    }
+    return true;
+  }
+
+  private boolean handlePulse(KeyEvent e) {
+    int id = e.getDeviceId();
+    InputDevice pad = e.getDevice();
+    if (bound != this
+        || e.getScanCode() != 316
+        || !matches(pad)
+        || NavigationKeys.Mode.identify(pad.getVendorId(), pad.getProductId())
+            != NavigationKeys.Mode.ANDROID) return false;
+    int mask = prefs.getInt(MacroSignal.PREF, 0);
+    if (mask == 0 || !usable()) {
+      pulses.remove(id);
+      return false;
+    }
+    MacroSignal signal = pulses.get(id);
+    if (signal == null) {
+      signal = new MacroSignal();
+      pulses.put(id, signal);
+    }
+    int result =
+        signal.event(
+            e.getAction() == ACTION_DOWN,
+            e.isCanceled(),
+            e.getRepeatCount(),
+            e.getDownTime(),
+            e.getEventTime(),
+            mask);
+    if (result != 0) {
+      if (mouse != null) mouse.release(true);
+      if (!performGlobalAction(
+          result == MacroSignal.BACK ? GLOBAL_ACTION_BACK : GLOBAL_ACTION_HOME))
+        Toast.makeText(this, "系统未执行背键操作，请检查无障碍服务", Toast.LENGTH_SHORT).show();
+    }
+    return true;
+  }
+
+  private boolean handleNavigation(KeyEvent e, NavigationKeys.Mode mode, int id, boolean active) {
     NavigationKeys keys = states.get(id);
     if (keys == null) {
       keys = new NavigationKeys();
       states.put(id, keys);
     }
 
+    NavigationKeys.Prefix selected = prefix(prefs);
+    keys.setPrefix(selected);
     NavigationKeys.Result result =
         keys.accept(
             mode,
-            key,
+            e.getKeyCode(),
             e.getAction(),
             e.getRepeatCount(),
             e.isCanceled(),
+            chords(prefs),
+            active,
             e.getEventTime(),
-            prefs.getInt(BACK, 0),
-            prefs.getBoolean(DESKTOP, false),
-            active);
+            prefs.getBoolean(NavigationKeys.SEQUENTIAL, true));
     if (result == NavigationKeys.Result.BACK || result == NavigationKeys.Result.HOME) {
+      keys.localBack.cancel();
       if (mouse != null) mouse.release(true);
       if (!performGlobalAction(
           result == NavigationKeys.Result.BACK ? GLOBAL_ACTION_BACK : GLOBAL_ACTION_HOME))
         Toast.makeText(this, "系统未执行快捷键，请检查无障碍服务", Toast.LENGTH_SHORT).show();
+    }
+    if (selected == NavigationKeys.Prefix.B
+        && e.getKeyCode() == KEYCODE_BUTTON_B
+        && active
+        && chords(prefs) != 0) {
+      Main owner = Main.menuOwner();
+      PadMouse pointer = mouse != null && mouse.device == id ? mouse : null;
+      if (e.getAction() == ACTION_DOWN && e.getRepeatCount() == 0 && !e.isCanceled()) {
+        Runnable action = null;
+        if (pointer != null)
+          action =
+              () -> {
+                if (usable() && mouse == pointer && !pointer.back())
+                  performGlobalAction(GLOBAL_ACTION_BACK);
+              };
+        else if (owner != null && mouse == null)
+          action =
+              () -> {
+                if (usable() && mouse == null && Main.menuOwner() == owner) owner.padMenu.back();
+              };
+        keys.localBack.start(action);
+      }
+      if (keys.localBack.down()) {
+        if (e.isCanceled()) keys.localBack.start(null);
+        else if (e.getAction() == ACTION_UP) {
+          Runnable complete = keys.localBack.release();
+          // Delay only the assistant's own B action, never a game event.
+          new android.os.Handler(getMainLooper())
+              .postDelayed(
+                  complete,
+                  mode == NavigationKeys.Mode.ANDROID
+                          && prefs.getBoolean(NavigationKeys.SEQUENTIAL, true)
+                      ? 45
+                      : 0);
+        }
+        return true;
+      }
     }
     return result != NavigationKeys.Result.PASS;
   }
 
   @Override
   public void onSharedPreferenceChanged(SharedPreferences p, String key) {
-    resetGestures();
+    if (key == null
+        || CHORDS.equals(key)
+        || NavigationKeys.Prefix.PREF.equals(key)
+        || NavigationKeys.SEQUENTIAL.equals(key)
+        || MacroSignal.PREF.equals(key)) resetGestures();
     if (MouseInput.CHORD.equals(key)) {
       for (int i = 0; i < buttons.size(); i++) buttons.valueAt(i).reset();
     }
@@ -366,19 +471,25 @@ public final class PadNavigation extends AccessibilityService
   }
 
   public void onInputDeviceAdded(int id) {
+    if (states.get(id) != null) states.get(id).resetGestures();
     states.remove(id);
+    pulses.remove(id);
     buttons.remove(id);
     if (mouse != null && controller() != mouse.device) leaveMouse();
   }
 
   public void onInputDeviceRemoved(int id) {
+    if (states.get(id) != null) states.get(id).resetGestures();
     states.remove(id);
+    pulses.remove(id);
     buttons.remove(id);
     if (mouse != null && mouse.device == id) leaveMouse();
   }
 
   public void onInputDeviceChanged(int id) {
+    if (states.get(id) != null) states.get(id).resetGestures();
     states.remove(id);
+    pulses.remove(id);
     if (mouse != null && controller() != mouse.device) leaveMouse();
   }
 
@@ -402,6 +513,7 @@ public final class PadNavigation extends AccessibilityService
       inputs.unregisterInputDeviceListener(this);
       unregisterReceiver(screen);
       states.clear();
+      pulses.clear();
       NavigationGuard.refresh();
     }
   }

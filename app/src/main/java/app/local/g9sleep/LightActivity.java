@@ -81,6 +81,17 @@ public abstract class LightActivity extends Activity {
   }
 
   Deck deck;
+  PadMenu padMenu;
+
+  boolean pointerActive() {
+    return false;
+  }
+
+  @Override
+  public boolean dispatchTouchEvent(MotionEvent e) {
+    if (padMenu != null && e.getActionMasked() == MotionEvent.ACTION_DOWN) padMenu.reset();
+    return super.dispatchTouchEvent(e);
+  }
 
   String version() {
     try {
@@ -209,7 +220,7 @@ public abstract class LightActivity extends Activity {
   final ExecutorService worker = Executors.newSingleThreadExecutor();
   TextView light, info, back, level;
   SeekBar slider;
-  Button minus, plus, read, dim, undo;
+  Button minus, plus, read, dim, preset;
 
   static String levelLabel(int n) {
     return n + "%";
@@ -229,7 +240,7 @@ public abstract class LightActivity extends Activity {
   void syncLevel() {
     int l = getSharedPreferences("home", 0).getInt("last", -1);
     if (!sliding && l >= 0) {
-      slider.setProgress(l & 255);
+      slider.setProgress(l & 255, false);
       String display = l == 1 ? "回报 1%" : levelLabel(l & 255);
       if (!display.contentEquals(level.getText())) level.setText(display);
       level.setTextSize(l == 1 ? 24 : 32);
@@ -369,6 +380,7 @@ public abstract class LightActivity extends Activity {
 
   void ui() {
     deck = new Deck(this);
+    padMenu = new PadMenu(deck);
     LinearLayout root = deck.home;
     banner(root);
     row = box(root, true);
@@ -441,7 +453,11 @@ public abstract class LightActivity extends Activity {
     LinearLayout lamps = box(q, true);
     read = btn(lamps, "读取", v -> requestLamp(0));
     dim = btn(lamps, "熄灯", v -> requestLamp(1));
-    undo = btn(lamps, "恢复原值", v -> requestLamp(2));
+    preset =
+        btn(
+            lamps,
+            "亮度 " + Lamp.PRESET_BRIGHTNESS + "%",
+            v -> requestLamp(100 + Lamp.PRESET_BRIGHTNESS));
     lamps.addOnLayoutChangeListener(
         (v, a, b, c, d, e, f, g, j) -> {
           if (c - a != g - e) lampButtons();
@@ -507,13 +523,13 @@ public abstract class LightActivity extends Activity {
     fill(dim, fresh ? chip : mint, fresh ? white : bg);
     action(read, R.drawable.ic_read, fresh ? bg : white);
     action(dim, R.drawable.ic_off, fresh ? white : bg);
-    action(undo, R.drawable.ic_undo, white);
+    action(preset, R.drawable.ic_undo, white);
   }
 
   void backup() {
     lampButtons();
     int b = getSharedPreferences("home", 0).getInt("backup", -1);
-    back.setText(b < 0 ? "原值尚未备份" : "原始备份  ·  " + Lamp.label(b));
+    back.setText(b < 0 ? "原值尚未备份" : "首次读取  ·  " + Lamp.label(b));
   }
 
   final BroadcastReceiver notifyUsb =
@@ -524,11 +540,17 @@ public abstract class LightActivity extends Activity {
           pending = -1;
           UsbDevice d = Lamp.pad(usb);
           if (d != null && usb.hasPermission(d)) requestLamp(op);
+          else if (op == PAIR_PERMISSION)
+            Toast.makeText(ctx, R.string.usb_denied, Toast.LENGTH_LONG).show();
           else if (op == 3) deck.unavailable(getString(R.string.usb_denied));
           else light.setText(R.string.usb_denied);
         }
       };
   final Runnable saveLevel = () -> requestLamp(100 + slider.getProgress());
+
+  static final int PAIR_PERMISSION = 4;
+
+  void onPairPermission() {}
 
   void requestLamp(int op) {
     if (isDestroyed() || busy || pending >= 0) return;
@@ -552,11 +574,23 @@ public abstract class LightActivity extends Activity {
       else light.setText(R.string.allow_usb);
       return;
     }
+    if (op == PAIR_PERMISSION) {
+      onPairPermission();
+      return;
+    }
     if (op == 3) {
       deck.read(d);
       return;
     }
     busy = true;
+    if (op >= 100 || op == 1) {
+      int requested = op == 1 ? 0 : op - 100;
+      slider.setProgress(requested, false);
+      level.setText(levelLabel(requested));
+    }
+    slider.setEnabled(false);
+    plus.setEnabled(false);
+    minus.setEnabled(false);
     light.setText(R.string.reading);
     worker.execute(
         () -> {
@@ -567,7 +601,7 @@ public abstract class LightActivity extends Activity {
                   busy = false;
                   light.setText(msg);
                   backup();
-                  syncLevel();
+                  mode();
                 });
           } catch (Exception e) {
             h.post(
@@ -575,6 +609,7 @@ public abstract class LightActivity extends Activity {
                   busy = false;
                   light.setText(getString(R.string.failed, e.getMessage()));
                   backup();
+                  mode();
                 });
           }
         });
@@ -583,21 +618,38 @@ public abstract class LightActivity extends Activity {
   @Override
   public boolean dispatchKeyEvent(KeyEvent e) {
     if (deck != null && deck.vibration != null && deck.vibration.key(e)) return true;
-    return (deck != null && deck.testing() && deck.test.key(e)) || super.dispatchKeyEvent(e);
+    if (deck != null && deck.testing()) {
+      boolean handled = deck.test.key(e);
+      if (handled
+          && e.getKeyCode() == KeyEvent.KEYCODE_BUTTON_B
+          && e.getAction() == KeyEvent.ACTION_UP
+          && !e.isCanceled()
+          && e.getEventTime() - e.getDownTime() >= 800) deck.go(0);
+      return handled || super.dispatchKeyEvent(e);
+    }
+    return (padMenu != null && !pointerActive() && padMenu.key(e)) || super.dispatchKeyEvent(e);
   }
 
   @Override
   public void onWindowFocusChanged(boolean focus) {
     super.onWindowFocusChanged(focus);
+    if (!focus && padMenu != null) padMenu.reset();
     if (!focus && deck != null && deck.vibration != null) deck.vibration.stop();
   }
 
   @Override
   public boolean dispatchGenericMotionEvent(MotionEvent e) {
     if (deck != null && deck.vibration != null) deck.vibration.motion(e);
-    return (deck != null && deck.testing() && deck.test.motion(e))
+    if (deck != null && deck.testing())
+      return deck.test.motion(e) || super.dispatchGenericMotionEvent(e);
+    return (padMenu != null && !pointerActive() && padMenu.motion(e))
         || super.dispatchGenericMotionEvent(e);
   }
+
+  void macroButton(
+      LinearLayout parent, SettingsPanel panel, Controller.Item item, Integer assignment) {}
+
+  void paddleDetection(LinearLayout parent) {}
 
   void addAdvanced(LinearLayout root) {}
 

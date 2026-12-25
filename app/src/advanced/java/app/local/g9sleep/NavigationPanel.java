@@ -1,6 +1,7 @@
 package app.local.g9sleep;
 
-import static android.view.KeyEvent.*;
+import static app.local.g9sleep.NavigationKeys.BACK_CHORD;
+import static app.local.g9sleep.NavigationKeys.HOME_CHORD;
 import static app.local.g9sleep.PadNavigation.*;
 
 import android.app.NotificationManager;
@@ -10,49 +11,49 @@ import android.net.Uri;
 import android.provider.Settings;
 import android.view.*;
 import android.widget.*;
+import app.local.g9sleep.NavigationKeys.Prefix;
 
 final class NavigationPanel {
   static final int NOTIFY = 513;
   private final Main a;
   private final SharedPreferences prefs;
-  private final int[] values = {0, KEYCODE_BUTTON_THUMBR, KEYCODE_BUTTON_THUMBL};
-  private final Button[] keys = new Button[3];
+  private final Switch backChord, homeChord;
   private final TextView state, help, protection;
-  private final Switch desktop, guard;
+  private final Switch guard;
   private final Button settings;
+  private final Button[] prefixes = new Button[Prefix.values().length];
+  private Prefix displayed;
+  final PairPanel pair;
 
   NavigationPanel(Main activity, LinearLayout parent) {
     a = activity;
     prefs = preferences(a);
     LinearLayout[] columns = a.deck.columns(parent);
     LinearLayout left = columns[0], right = columns[1];
-    a.heading(left, R.drawable.ic_navigation, "返回上一级");
-    a.txt(left, "单按以下按键，执行一次系统返回。", 14, a.muted, false, 6);
+    a.heading(left, R.drawable.ic_navigation, "手柄组合键");
+    a.txt(left, "前置键", 14, a.muted, true, 8);
     LinearLayout row = a.box(left, true);
-    for (int i = 0; i < keys.length; i++) {
-      int key = values[i];
-      keys[i] =
+    for (Prefix k : Prefix.values()) {
+      Button b =
           a.btn(
               row,
-              new String[] {"关闭", "R3 右杆", "L3 左杆"}[i],
+              k.label,
               v -> {
-                prefs.edit().putInt(BACK, key).apply();
-                changed();
+                if (a.busy || a.pending >= 0 || prefix(prefs) == k) return;
+                prefs.edit().putInt(Prefix.PREF, k.key).apply();
+                refresh();
               });
+      prefixes[k.ordinal()] = b;
+      a.top(b, 6);
     }
-    a.txt(left, "右背键映射到 R3 时，请选 R3。背键和右摇杆下压会一起生效，游戏将收不到原按键。", 14, a.muted, false, 12);
-    a.rule(left);
-    a.heading(left, R.drawable.ic_home, "回到桌面");
-    desktop = toggle(left, "双击标志键  ·  实验");
-    desktop.setOnClickListener(
-        v -> {
-          prefs.edit().putBoolean(DESKTOP, desktop.isChecked()).apply();
-          changed();
-        });
-    a.txt(left, "仅 Xbox 和 DS5 模式。400 毫秒内按两次，单按会被拦截。安卓模式沿用手柄原有操作。", 14, a.muted, false, 2);
-    a.txt(left, "系统须能收到标志键。使用相同设备编号的其他手柄也可能生效。", 13, a.amber, false, 12);
-    a.rule(left);
-    a.txt(left, "进入「手柄测试」会暂停快捷键，方便检查按键。", 13, a.muted, false, 14);
+    backChord = chordToggle(left, "", BACK_CHORD);
+    homeChord = chordToggle(left, "", HOME_CHORD);
+    Switch sequence = toggle(left, "识别背键连续按键 · 安卓模式");
+    sequence.setChecked(prefs.getBoolean(NavigationKeys.SEQUENTIAL, true));
+    sequence.setOnClickListener(
+        v -> prefs.edit().putBoolean(NavigationKeys.SEQUENTIAL, sequence.isChecked()).apply());
+    a.txt(left, "背键分配", 16, a.white, true, 4);
+    pair = new PairPanel(a, left, sequence);
     a.heading(right, R.drawable.ic_gamepad, "按键服务");
     state = a.txt(right, "", 17, a.green, true, 6);
     help = a.txt(right, "", 14, a.muted, false, 8);
@@ -62,7 +63,7 @@ final class NavigationPanel {
             "打开无障碍设置",
             v -> open(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
     a.fill(settings, a.mint, a.bg);
-    a.txt(right, "与「手柄鼠标」共用服务。鼠标运行时会接管摇杆并模拟触摸。不读取屏幕内容，无需启动休眠服务。", 13, a.muted, false, 12);
+    a.txt(right, "手动组合键随选择立即生效。要同步手柄，请点「应用到背键」。手柄测试页会暂停快捷键。", 13, a.muted, false, 12);
     a.rule(right);
     a.txt(right, "为减少快捷键失效，请开启「后台保护」，同时在最近任务中给「G9 手柄助手」加锁。", 14, a.amber, true, 12);
     guard = toggle(right, "后台保护");
@@ -89,12 +90,27 @@ final class NavigationPanel {
     refresh();
   }
 
+  private Switch chordToggle(LinearLayout parent, String label, int flag) {
+    Switch toggle = toggle(parent, label);
+    toggle.setOnClickListener(
+        v -> {
+          int current = chords(prefs);
+          prefs
+              .edit()
+              .putInt(CHORDS, toggle.isChecked() ? current | flag : current & ~flag)
+              .apply();
+          changed();
+        });
+    return toggle;
+  }
+
   private Switch toggle(LinearLayout p, String label) {
     Switch s = new Switch(a);
+    s.setPaddingRelative(a.dp(12), 0, a.dp(10), 0);
     s.setText(label);
     s.setTextSize(16);
     s.setTextColor(a.white);
-    p.addView(s, new LinearLayout.LayoutParams(-1, a.dp(56)));
+    p.addView(s, new LinearLayout.LayoutParams(-1, a.dp(49)));
     return s;
   }
 
@@ -120,12 +136,22 @@ final class NavigationPanel {
   }
 
   void refresh() {
-    for (int i = 0; i < values.length; i++) {
-      boolean selected = prefs.getInt(BACK, 0) == values[i];
-      keys[i].setSelected(selected);
-      a.fill(keys[i], selected ? a.mint : a.chip, selected ? a.bg : a.white);
+    pair.refresh();
+    Prefix selected = prefix(prefs);
+    if (selected != displayed) {
+      displayed = selected;
+      for (Prefix k : Prefix.values()) {
+        Button b = prefixes[k.ordinal()];
+        b.setSelected(k == selected);
+        a.fill(b, k == selected ? a.mint : a.chip, k == selected ? a.bg : a.white);
+      }
+      String back = selected.label + " + R3　返回上一级", home = selected.label + " + L3　回到桌面";
+      backChord.setText(back);
+      homeChord.setText(home);
     }
-    desktop.setChecked(prefs.getBoolean(DESKTOP, false));
+    int mask = chords(prefs);
+    backChord.setChecked((mask & BACK_CHORD) != 0);
+    homeChord.setChecked((mask & HOME_CHORD) != 0);
     boolean old = oldEnabled(a),
         granted = authorized(a),
         ready = connected() && granted,
@@ -135,16 +161,15 @@ final class NavigationPanel {
     state.setTextColor(!on ? a.muted : old || !ready ? a.amber : a.green);
     help.setText(
         !on
-            ? "选择返回键、桌面或鼠标组合键，再到系统设置启用服务。"
+            ? "先打开需要的组合键，再到系统设置启用服务。"
             : old
                 ? "请先关闭「G9返回助手」，再开启「G9 手柄助手 · 返回与桌面」，避免重复返回。"
                 : ready
-                    ? "系统已连接按键服务。鼠标和组合键请在「手柄鼠标」页调整。"
+                    ? "系统已连接按键服务。鼠标快捷键请在「手柄鼠标」页调整。"
                     : granted ? "请将「G9 手柄助手 · 返回与桌面」关闭后再开启。" : "请在无障碍设置中开启「G9 手柄助手 · 返回与桌面」。");
     settings.setText(on && granted && !ready && !old ? "前往重新开启" : "打开无障碍设置");
     guard.setChecked(NavigationGuard.active());
     guard.setEnabled(guard.isChecked() || (on && ready && !old));
-    protection.setText(
-        guard.isChecked() ? "后台保护已开启。重启平板后请重新开启。" : "开启后会显示常驻通知。关闭保护不会关闭快捷键。");
+    protection.setText(guard.isChecked() ? "后台保护已开启。重启平板后请重新开启。" : "开启后会显示常驻通知。关闭保护不会关闭快捷键。");
   }
 }

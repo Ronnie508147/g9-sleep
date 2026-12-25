@@ -10,19 +10,54 @@ import rikka.shizuku.Shizuku;
 public final class Main extends LightActivity {
   private static java.lang.ref.WeakReference<Main> resumed =
       new java.lang.ref.WeakReference<>(null);
-  private NavigationPanel navigation;
+  NavigationPanel navigation;
+  private boolean resumePair;
+
+  @Override
+  void onPairPermission() {
+    resumePair = !active;
+    if (active && navigation != null) navigation.pair.start();
+  }
+
   private MousePanel mousePanel;
   private TextView navigationWarning;
 
   // Called on the main thread by the accessibility service, including hardware shortcuts.
   static void mouseModeChanged() {
     Main m = resumed.get();
-    if (m != null) m.navigationStatus();
+    if (m != null) {
+      m.padMenu.reset();
+      m.navigationStatus();
+    }
+  }
+
+  @Override
+  boolean pointerActive() {
+    return PadNavigation.mouseRunning();
+  }
+
+  static Main menuOwner() {
+    Main m = resumed.get();
+    return m != null && m.hasWindowFocus() && m.padMenu != null && !m.deck.testing() ? m : null;
   }
 
   static MousePanel activeMousePanel() {
     Main m = resumed.get();
     return m != null && m.deck.page == Deck.MOUSE && m.hasWindowFocus() ? m.mousePanel : null;
+  }
+
+  PaddleProbe activeProbe;
+  String probeResult;
+
+  @Override
+  void macroButton(
+      LinearLayout parent, SettingsPanel panel, Controller.Item item, Integer assignment) {
+    new MacroPanel(this, panel, item, assignment).attach(parent);
+  }
+
+  @Override
+  void paddleDetection(LinearLayout parent) {
+    btn(box(parent, true), "检测独立背键信号 · 实验", v -> new PaddleProbe(this).ask());
   }
 
   static boolean testingPad() {
@@ -42,6 +77,7 @@ public final class Main extends LightActivity {
 
   @Override
   void beforePadTest() {
+    PadNavigation.resetGestures();
     PadNavigation.stopMouse();
   }
 
@@ -444,6 +480,11 @@ public final class Main extends LightActivity {
   @Override
   public void onResume() {
     super.onResume();
+    if (resumePair) onPairPermission();
+    if (probeResult != null) {
+      PaddleProbe.showResult(this, probeResult);
+      probeResult = null;
+    }
     resumed = new java.lang.ref.WeakReference<>(this);
     if (deck.testing()) beforePadTest();
     signal(Bridge.endpoint == null || !Bridge.endpoint.isBinderAlive());
@@ -452,6 +493,7 @@ public final class Main extends LightActivity {
 
   @Override
   public void onPause() {
+    if (activeProbe != null) activeProbe.stop();
     if (resumed.get() == this) {
       PadNavigation.cancelSpeedEdit();
       resumed.clear();

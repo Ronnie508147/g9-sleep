@@ -54,7 +54,7 @@ final class PadTest implements InputManager.InputDeviceListener {
     p.addView(plot, new LinearLayout.LayoutParams(-1, a.dp(245)));
     a.rule(p);
     a.txt(p, "松开摇杆，观察光点是否回到中心。按下扳机，查看行程百分比。", 14, a.muted, false, 14);
-    a.heading(keysPane, R.drawable.ic_gamepad, "按键响应");
+    a.heading(keysPane, R.drawable.ic_gamepad, "按键响应   ·   长按 B 约 1 秒后松开退出");
     last = a.txt(keysPane, "", 14, a.mint, true, 12);
     for (int r = 0; r < 3; r++) {
       LinearLayout line = a.box(keysPane, true);
@@ -69,7 +69,8 @@ final class PadTest implements InputManager.InputDeviceListener {
       }
     }
     a.rule(keysPane);
-    a.txt(keysPane, "背键显示对应的目标键。Home 等系统按键可能由安卓接管。", 14, a.muted, false, 14);
+    a.txt(keysPane, "背键显示映射后的目标键。", 14, a.muted, false, 14);
+    a.paddleDetection(keysPane);
     reset();
   }
 

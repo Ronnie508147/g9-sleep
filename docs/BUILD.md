@@ -60,6 +60,10 @@ advancedImplementation files('libs/spake2-android.aar')
 3. 用 `apksigner verify --verbose --print-certs 文件名.apk` 校验两份 APK，使用 `shasum -a 256 *.apk > SHA256SUMS.txt` 生成摘要。先安装到测试设备验证，再附到 GitHub Release。
 4. 同时提供本仓库源码、许可和 [spake2-java 2.2.1 源码](https://github.com/MuntashirAkon/spake2-java/archive/refs/tags/2.2.1.zip)。不要附带开发电脑上的 SDK、签名密钥、ADB 文件、厂商应用或个人日志。在发行说明里列出已测硬件，说明双口影响和自动关灯的写入风险。
 
+## 1.9.1 构建记录
+
+两版版本码均为 30。标签为 `v1.9.1`，源码包为 `g9-sleep-1.9.1-source.zip`。进阶版保留实机试用的签名 APK，基础版使用同次构建产物签名。下载后可按 `SHA256SUMS.txt` 校验。
+
 ## 1.9.0 构建记录
 
 基础版和进阶版版本码均为 23。对应标签为 `v1.9.0`，源码包为 `g9-sleep-1.9.0-source.zip`，内含构建脚本及许可文件。进阶版使用的 spake2-java 对应源码随包提供。签名材料不包含在源码包内。

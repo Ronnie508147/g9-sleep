@@ -119,9 +119,10 @@ final class Controller {
     return true;
   }
 
-  private byte[] exchange(byte[] request, boolean write, Predicate<byte[]> accepts)
-      throws IOException {
-    for (int attempt = 0; attempt < (write ? 1 : 2); attempt++) {
+  byte[] exchange(byte[] request, boolean write, Predicate<byte[]> accepts) throws IOException {
+    // Reading the first page of an unknown long macro must never be retried.
+    boolean macroEvents = request.length == 6 && request[0] == 0x53 && u(request[1]) == 0xfe;
+    for (int attempt = 0; attempt < (write || macroEvents ? 1 : 2); attempt++) {
       wire.send(request);
       long start = System.nanoTime();
       for (int i = 0; i < 24 && System.nanoTime() - start < 600_000_000L; i++) {
@@ -137,7 +138,13 @@ final class Controller {
     return u(exchange(frame(7, n, 6, 0, 0), false, p -> has(p, 6, 7, n, 6, 0))[4]);
   }
 
-  private static boolean mapping(byte[] p, int n) {
+  static final class MacroPresent extends IOException {
+    MacroPresent() {
+      super("已设置背键宏。普通映射不会覆盖宏，管理时请使用背键宏菜单。");
+    }
+  }
+
+  static boolean mapping(byte[] p, int n) {
     if (p == null || p.length < 6 || p[0] != 31 || p[1] != 0 || p[2] != n) return false;
     if (p[3] == -1 && p[4] == -1 && p[5] == (byte) (Lamp.sum(p, 5) + 1)) return true;
     return has(p, 6, 31, 0, n);
@@ -187,6 +194,7 @@ final class Controller {
     } else if (item.back()) {
       int n = item.index();
       byte[] p = exchange(frame(31, 0, n, 0, 0), false, a -> mapping(a, n));
+      if (p[3] == -1 && p[4] == -1) throw new MacroPresent();
       if (p[3] == -1 || p[4] != 0) throw new IOException("该背键可能绑定了宏，已保护原设置");
       v = new int[] {u(p[3])};
     } else {

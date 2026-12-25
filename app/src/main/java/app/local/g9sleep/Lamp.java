@@ -7,6 +7,8 @@ import java.util.*;
 
 /** USB channel and Home lamp. GCM reference: JRobertoMA/g9-control-center docs 01–04. */
 final class Lamp {
+  static final int PRESET_BRIGHTNESS = 20;
+
   static boolean isPad(int vendor, int product, String name) {
     return vendor == 0x3537 && product == 0x1136 && "Legion Gaming Controller G9 2026".equals(name);
   }
@@ -77,9 +79,8 @@ final class Lamp {
 
   // The firmware reports 1 for both B=0 and B=1. Never deduplicate either
   // explicit request on readback alone, even across mode changes.
-  static int target(int op, int before, int backup) {
+  static int target(int op, int before) {
     if (op == 1 || op == 100) return 0;
-    if (op == 2) return backup;
     if (op < 101 || op > 200) throw new IllegalArgumentException("亮度超出范围");
     return (before & 0xffff00) | (op - 100);
   }
@@ -101,13 +102,42 @@ final class Lamp {
     return raw;
   }
 
+  interface Readback {
+    int read() throws IOException;
+  }
+
+  static int settle(int target, Readback readback) throws IOException {
+    int raw = -1;
+    for (int i = 0; i < 3; i++) {
+      if (i > 0)
+        try {
+          Thread.sleep(75L * i);
+        } catch (InterruptedException e) {
+          Thread.currentThread().interrupt();
+          throw new IOException("读取已中断", e);
+        }
+      try {
+        raw = readback.read();
+      } catch (IOException e) {
+        if (i == 2) throw e;
+        continue;
+      }
+      if (raw == target || (target == 0 && raw == 1)) break;
+    }
+    return raw;
+  }
+
   int writeAndRead(int target) throws IOException {
+    return writeAndRead(target, false);
+  }
+
+  private int writeAndRead(int target, boolean verify) throws IOException {
     if (BuildConfig.READ_ONLY) throw new IOException("只读测试版不可写入");
     byte[] q = home(1, target >> 16, (target >> 8) & 255, target & 255);
     if (c.bulkTransfer(out, q, q.length, 500) != q.length) throw new IOException("写入未确认，请重新读取");
     byte[] ack = new byte[64];
     c.bulkTransfer(in, ack, 64, 500);
-    return value(read());
+    return verify ? settle(target, () -> value(read())) : value(read());
   }
 
   Controller controller(java.util.function.BooleanSupplier allowed) {
@@ -184,29 +214,39 @@ final class Lamp {
         () -> {
           SharedPreferences prefs = ctx.getSharedPreferences("home", 0);
           int before = value(read());
-          int original = prefs.getInt("backup", -1);
-          if (original < 0) {
+          if (prefs.getInt("backup", -1) < 0) {
             if (!prefs.edit().putInt("backup", before).commit()) throw new IOException("备份失败，未修改");
-            original = before;
           }
           int last = prefs.getInt("last", -1);
           int color = resumeColor(before, last, prefs.getInt("beforeOff", -1));
           int after = before, desired = before;
           if (op != 0) {
-            desired = target(op, color, original);
+            desired = target(op, color);
             manualChange(ctx);
             if (mustWrite(desired, before)) {
-              after = writeAndRead(desired);
+              after = writeAndRead(desired, true);
             }
           }
-          int shown = display(op, desired, after, last);
+          int shown;
+          try {
+            shown = display(op, desired, after, last);
+          } catch (IOException mismatch) {
+            // Show the last verified device state, without claiming the requested setting took
+            // effect.
+            prefs
+                .edit()
+                .putInt("raw", after)
+                .putInt("last", display(0, after, after, last))
+                .apply();
+            throw mismatch;
+          }
           SharedPreferences.Editor edit = prefs.edit().putInt("last", shown).putInt("raw", after);
           if (op == 1 || op == 100) edit.putInt("beforeOff", color);
           else if (shown != 0) edit.remove("beforeOff");
           edit.apply();
           if (shown == 0)
             return (op == 0 ? "上次设置 0%" : "已发送熄灯指令 0%") + "  ·  手柄回报 " + (after & 255) + "%";
-          return (op == 0 ? "已读取" : op == 2 ? "已恢复" : "已设置") + "  ·  " + label(shown);
+          return (op == 0 ? "已读取" : "已设置") + "  ·  " + label(shown);
         });
   }
 }
