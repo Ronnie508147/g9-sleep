@@ -187,7 +187,8 @@ final class Lamp {
       c = m.openDevice(d);
       if (c == null) throw new IOException("请重新授权 USB");
       try {
-        if (!c.claimInterface(face, true)) throw new IOException("接口占用中，请退出极致操控再试");
+        if (!c.claimInterface(face, true))
+          throw new IOException("G9 配置接口暂不可用，请退出盖世游戏或极致操控的手柄设置页后重试");
         try {
           return transaction.run();
         } finally {

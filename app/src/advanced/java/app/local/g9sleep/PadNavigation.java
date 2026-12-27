@@ -268,6 +268,8 @@ public final class PadNavigation extends AccessibilityService
     conflict = oldEnabled(this);
     bound = this;
     NavigationGuard.refresh();
+    NavigationGuard.resumeIfRequested(this);
+    Main.navigationChanged();
   }
 
   @Override
@@ -515,6 +517,7 @@ public final class PadNavigation extends AccessibilityService
       states.clear();
       pulses.clear();
       NavigationGuard.refresh();
+      Main.navigationChanged();
     }
   }
 

@@ -27,8 +27,14 @@ public final class Main extends LightActivity {
     Main m = resumed.get();
     if (m != null) {
       m.padMenu.reset();
+      NavigationGuard.resumeIfRequested(m);
       m.navigationStatus();
     }
+  }
+
+  static void navigationChanged() {
+    Main m = resumed.get();
+    if (m != null) m.navigationStatus();
   }
 
   @Override
@@ -486,6 +492,8 @@ public final class Main extends LightActivity {
       probeResult = null;
     }
     resumed = new java.lang.ref.WeakReference<>(this);
+    NavigationGuard.refresh();
+    NavigationGuard.resumeIfRequested(this);
     if (deck.testing()) beforePadTest();
     signal(Bridge.endpoint == null || !Bridge.endpoint.isBinderAlive());
     poll.run();

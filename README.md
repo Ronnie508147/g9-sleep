@@ -1,6 +1,8 @@
 # G9 Sleep · G9 手柄助手
 
-**[下载进阶版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/G9-advanced-1.9.1.apk)**　·　**[下载基础版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/G9-basic-1.9.1.apk)**　·　[1.9.1 正式版说明](https://github.com/Ronnie508147/g9-sleep/releases/tag/v1.9.1)　·　[校验值](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/SHA256SUMS.txt)
+**1.9.1 正式版**　[下载进阶版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/G9-advanced-1.9.1.apk)　·　[下载基础版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/G9-basic-1.9.1.apk)　·　[版本说明](https://github.com/Ronnie508147/g9-sleep/releases/tag/v1.9.1)　·　[校验值](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/SHA256SUMS.txt)
+
+**1.9.2-preview.3 进阶测试版**　[下载 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.2-preview.3/G9-advanced-1.9.2-preview.3.apk)　·　[更新说明与升级注意事项](https://github.com/Ronnie508147/g9-sleep/releases/tag/v1.9.2-preview.3)　·　[校验值](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.2-preview.3/SHA256SUMS.txt)
 
 这是为 **联想拯救者 G9 2026（Lenovo Legion G9 Controller）** 开发的非官方 Android 工具。两版都免费，无需 Root。需要 Android 13 及以上和 USB Host 支持。
 
@@ -9,7 +11,17 @@
 - **进阶版 · G9 手柄助手** 包含全部基础功能。想一键配置背键返回、编排自定义宏、用摇杆刷视频列表，或让 Y700 五代熄屏时自动关灯，选这版。手柄鼠标需要 Android 14 及以上。
 - **基础版 · G9 灯光助手** 适合只调灯光、震动、摇杆、扳机和背键，或为不同游戏保存配置。无需网络权限和后台服务。
 
-**只装一个就够了。** 升级请下载原来使用的版本，直接覆盖安装。两版的配置和备份各自独立，卸载会清除本机数据。进阶版升级前请先亮屏，确认手柄已恢复，再点「结束服务」。升级后按需重新启动休眠服务和后台保护。
+**只装一个就够了。** 升级请下载原来使用的版本，直接覆盖安装。两版的配置和备份各自独立，卸载会清除本机数据。进阶版升级前请先亮屏，确认手柄已恢复，若休眠服务正在运行，先点「结束服务」。升级后按需重新启动休眠服务。测试版的版本码高于 1.9.1，安装后通常不能直接覆盖回旧版。
+
+## 联想平板清理后台后，R4、L4 又变成确认键怎么办？
+
+**先检查按键服务，无需重写背键宏。** 联想系统的「允许后台使用」和「应用自启」是两个独立设置。即使后台使用已开启，清理后系统仍可能拦截服务重启。
+
+1. 在系统「设置 → 应用管理 → 权限管理器 → 按权限管理」拉到底部，点 **应用自启 → G9 手柄助手 → 允许**。测试版也可以从「返回与桌面 → 联想自启设置」进入应用管理。
+2. 在「应用信息」中允许后台使用，并在最近任务中给助手加锁。回到「返回与桌面」，确认按键服务显示「已连接」。若「已授权 · 服务未连接」持续数秒，在系统无障碍设置中把「G9 手柄助手 · 返回与桌面」关一次再开。
+3. 打开「后台保护」并允许通知。**从 1.9.1 升级后请重新开启一次。** 测试版会记住选择，系统重新连接按键服务后会尝试恢复保护。
+
+无需开启「仅关灯，保持 USB 连接」。测试版不会自行开启无障碍，长时间游戏、清理后台和重启后的恢复仍待验证。[详细排查步骤](docs/NAVIGATION.md#返回失效时) · [实测范围](docs/TESTING.md)
 
 ## 1.9.1 新功能
 

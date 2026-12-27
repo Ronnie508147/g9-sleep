@@ -9,8 +9,11 @@ import android.widget.Toast;
 public final class NavigationGuard extends Service {
   static final String OPEN = "app.local.g9sleep.NAVIGATION";
   private static final String CHANNEL = "navigation";
+  private static final String REQUESTED = "backgroundProtection";
   private static final int ID = 392;
   private static NavigationGuard running;
+  // onResume and the accessibility callback can arrive before onStartCommand.
+  private static long pendingUntil;
   private String last;
   private final Handler handler = new Handler(Looper.getMainLooper());
 
@@ -18,16 +21,48 @@ public final class NavigationGuard extends Service {
     return running != null;
   }
 
-  static void start(Context c) {
-    try {
-      c.startForegroundService(new Intent(c, NavigationGuard.class));
-    } catch (RuntimeException denied) {
-      failure(c);
+  static boolean requested(Context c) {
+    return PadNavigation.preferences(c).getBoolean(REQUESTED, false);
+  }
+
+  static void setRequested(Context c, boolean enabled) {
+    PadNavigation.preferences(c).edit().putBoolean(REQUESTED, enabled).apply();
+    if (enabled) resumeIfRequested(c);
+    else {
+      pendingUntil = 0;
+      c.stopService(new Intent(c, NavigationGuard.class));
     }
   }
 
-  static void stop(Context c) {
-    c.stopService(new Intent(c, NavigationGuard.class));
+  static boolean notificationsAllowed(Context c) {
+    NotificationManager manager = c.getSystemService(NotificationManager.class);
+    if (!manager.areNotificationsEnabled()) return false;
+    NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
+    return channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+  }
+
+  private static GuardState state(Context c) {
+    if (!requested(c)) return GuardState.OFF;
+    return GuardState.evaluate(
+        true,
+        PadNavigation.wanted(c),
+        PadNavigation.authorized(c),
+        PadNavigation.oldEnabled(c),
+        notificationsAllowed(c),
+        PadNavigation.connected());
+  }
+
+  // One attempt per system connection or foreground entry. Never poll or toggle accessibility.
+  static void resumeIfRequested(Context c) {
+    if (active() || SystemClock.elapsedRealtime() < pendingUntil || state(c) != GuardState.READY)
+      return;
+    try {
+      if (c.startForegroundService(new Intent(c, NavigationGuard.class)) != null)
+        pendingUntil = SystemClock.elapsedRealtime() + 5000;
+    } catch (RuntimeException denied) {
+      // Background starts can be denied. The next foreground entry can try again.
+      if (c instanceof Activity) failure(c);
+    }
   }
 
   static void refresh() {
@@ -77,22 +112,21 @@ public final class NavigationGuard extends Service {
 
   private void update() {
     if (running != this) return;
-    if (!PadNavigation.wanted(this) || !PadNavigation.authorized(this)) {
+    GuardState state = state(this);
+    if (!state.canRun()) {
       stopSelf();
       return;
     }
     String message =
-        PadNavigation.oldEnabled(this)
-            ? "快捷键已暂停，请关闭旧返回助手"
-            : !PadNavigation.connected()
-                ? "按键服务未连接，点此查看恢复方法"
-                : PadNavigation.mouseRunning() ? "手柄鼠标已开启 · A 点击，B 返回" : "按键服务已连接，点此调整快捷键";
+        state == GuardState.WAITING
+            ? "按键服务未连接，点此查看恢复方法"
+            : PadNavigation.mouseRunning() ? "手柄鼠标已开启 · A 点击，B 返回" : "按键服务已连接，点此调整快捷键";
     if (!message.equals(last)) {
       try {
         startForeground(ID, notification(message));
         last = message;
       } catch (RuntimeException denied) {
-        failure(this);
+        if (Main.menuOwner() != null) failure(this);
         stopSelf();
       }
     }
@@ -100,10 +134,13 @@ public final class NavigationGuard extends Service {
 
   @Override
   public int onStartCommand(Intent intent, int flags, int startId) {
+    pendingUntil = 0;
+    if (intent != null && "stop".equals(intent.getAction())) {
+      setRequested(this, false);
+      return START_NOT_STICKY;
+    }
     if (intent != null && "closeMouse".equals(intent.getAction())) PadNavigation.stopMouse();
-    if ((intent != null && "stop".equals(intent.getAction()))
-        || !PadNavigation.wanted(this)
-        || !PadNavigation.authorized(this)) {
+    if (!state(this).canRun()) {
       stopSelf();
       return START_NOT_STICKY;
     }
@@ -112,6 +149,8 @@ public final class NavigationGuard extends Service {
             new NotificationChannel(CHANNEL, "手柄快捷键", NotificationManager.IMPORTANCE_LOW));
     running = this;
     update();
+    if (last == null) return START_NOT_STICKY;
+    handler.removeCallbacksAndMessages(null);
     handler.postDelayed(this::update, 3000);
     return START_STICKY;
   }
@@ -123,6 +162,7 @@ public final class NavigationGuard extends Service {
 
   @Override
   public void onDestroy() {
+    pendingUntil = 0;
     handler.removeCallbacksAndMessages(null);
     if (running == this) running = null;
     stopForeground(STOP_FOREGROUND_REMOVE);
