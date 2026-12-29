@@ -1,15 +1,28 @@
+![G9 手柄助手 · Android](cover.png)
+
 # G9 Sleep · G9 手柄助手
 
-**1.9.1 正式版**　[下载进阶版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/G9-advanced-1.9.1.apk)　·　[下载基础版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/G9-basic-1.9.1.apk)　·　[版本说明](https://github.com/Ronnie508147/g9-sleep/releases/tag/v1.9.1)　·　[校验值](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/SHA256SUMS.txt)
-
-**1.9.2-preview.3 进阶测试版**　[下载 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.2-preview.3/G9-advanced-1.9.2-preview.3.apk)　·　[更新说明与升级注意事项](https://github.com/Ronnie508147/g9-sleep/releases/tag/v1.9.2-preview.3)　·　[校验值](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.2-preview.3/SHA256SUMS.txt)
-
 这是为 **联想拯救者 G9 2026（Lenovo Legion G9 Controller）** 开发的非官方 Android 工具。两版都免费，无需 Root。需要 Android 13 及以上和 USB Host 支持。
+
+把 R4 设为返回、用右摇杆控制鼠标，或把不同游戏的摇杆死区、扳机行程和震动强度分别保存。接上手柄后，可在应用里检查每个按键的响应。
+
+[图文指南](docs/GUIDE.md) · [设备支持范围](docs/G9-2026.md) · [功能对照](#功能对照) · [更新记录](CHANGELOG.md) · [Ronnie 的作品集](https://github.com/Ronnie508147)
 
 ## 装哪个版本
 
 - **进阶版 · G9 手柄助手** 包含全部基础功能。想一键配置背键返回、编排自定义宏、用摇杆刷视频列表，或让 Y700 五代熄屏时自动关灯，选这版。手柄鼠标需要 Android 14 及以上。
 - **基础版 · G9 灯光助手** 适合只调灯光、震动、摇杆、扳机和背键，或为不同游戏保存配置。无需网络权限和后台服务。
+
+**1.9.1 正式版**　[下载进阶版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/G9-advanced-1.9.1.apk)　·　[下载基础版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/G9-basic-1.9.1.apk)　·　[版本说明](https://github.com/Ronnie508147/g9-sleep/releases/tag/v1.9.1)　·　[校验值](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/SHA256SUMS.txt)
+
+<details>
+<summary>试用新功能 · 进阶测试版 1.9.2-preview.3</summary>
+
+**1.9.2-preview.3 进阶测试版**　[下载 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.2-preview.3/G9-advanced-1.9.2-preview.3.apk)　·　[更新说明与升级注意事项](https://github.com/Ronnie508147/g9-sleep/releases/tag/v1.9.2-preview.3)　·　[校验值](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.2-preview.3/SHA256SUMS.txt)
+
+测试版的版本码高于正式版 1.9.1，安装前请先阅读升级注意事项。
+
+</details>
 
 **只装一个就够了。** 升级请下载原来使用的版本，直接覆盖安装。两版的配置和备份各自独立，卸载会清除本机数据。进阶版升级前请先亮屏，确认手柄已恢复，若休眠服务正在运行，先点「结束服务」。升级后按需重新启动休眠服务。测试版的版本码高于 1.9.1，安装后通常不能直接覆盖回旧版。
 
