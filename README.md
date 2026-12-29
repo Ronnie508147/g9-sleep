@@ -6,7 +6,7 @@
 
 把 R4 设为返回、用右摇杆控制鼠标，或把不同游戏的摇杆死区、扳机行程和震动强度分别保存。接上手柄后，可在应用里检查每个按键的响应。
 
-[图文指南](docs/GUIDE.md) · [设备支持范围](docs/G9-2026.md) · [功能对照](#功能对照) · [更新记录](CHANGELOG.md) · [Ronnie 的作品集](https://github.com/Ronnie508147)
+[图文指南](docs/GUIDE.md) · [设备支持范围](docs/G9-2026.md) · [功能对照](#功能对照) · [更新记录](CHANGELOG.md) · [来源与授权](NOTICE.md) · [Ronnie 的作品集](https://github.com/Ronnie508147)
 
 ## 装哪个版本
 
@@ -14,6 +14,8 @@
 - **基础版 · G9 灯光助手** 适合只调灯光、震动、摇杆、扳机和背键，或为不同游戏保存配置。无需网络权限和后台服务。
 
 **1.9.1 正式版**　[下载进阶版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/G9-advanced-1.9.1.apk)　·　[下载基础版 APK](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/G9-basic-1.9.1.apk)　·　[版本说明](https://github.com/Ronnie508147/g9-sleep/releases/tag/v1.9.1)　·　[校验值](https://github.com/Ronnie508147/g9-sleep/releases/download/v1.9.1/SHA256SUMS.txt)
+
+进阶版包含 **spake2-android 2.2.1（LGPL v3）**。可查阅[第三方许可全文](THIRD-PARTY-NOTICES.txt)、[对应源码和替换方法](NOTICE.md#进阶版配对库的源码与替换)。
 
 <details>
 <summary>试用新功能 · 进阶测试版 1.9.2-preview.3</summary>
@@ -145,4 +147,12 @@
 
 [提交问题](https://github.com/Ronnie508147/g9-sleep/issues/new)时请注明平板型号、系统版本、手柄型号和模式、应用版本及其他 USB 外设。请勿公开配对码、设备序列号、个人通知或完整系统日志。
 
-原创代码采用 [MIT 许可证](LICENSE)。感谢 [G9 Control Center 的协议文档](https://github.com/JRobertoMA/g9-control-center/tree/main/docs) 和 [Shizuku API](https://github.com/RikkaApps/Shizuku-API)。第三方项目保留各自许可，详见[来源与授权](NOTICE.md)。
+## 致谢与许可
+
+感谢以下作者公开协议资料和工具，让手柄在 Android 上有了更多用法。
+
+- **[G9 Control documentation by JRobertoMA](https://github.com/JRobertoMA/g9-control-center)**（© 2026 JRobertoMA，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）。设备识别、USB 通信和背键设置参考了这套文档中的协议事实。
+- **[andradereyes / Consolize](https://github.com/andradereyes/Consolize)**（[GPL v3](https://github.com/andradereyes/Consolize/blob/main/LICENSE)）。握把震动测试参考了该项目记录的临时震动报告格式和扳机测试思路。
+- 进阶版使用 [Shizuku API](https://github.com/RikkaApps/Shizuku-API) 和 [libadb-android](https://github.com/MuntashirAkon/libadb-android) 等开源库。各组件保留各自的许可。
+
+G9 Sleep 为非官方独立项目。只有本项目的原创代码和原创说明采用 [MIT 许可证](LICENSE)。详见[来源、参考范围及第三方授权](NOTICE.md)。
